@@ -105,5 +105,8 @@ pub fn available_modules() -> Vec<ModuleInfo> {
     #[cfg(feature = "server")]
     out.push(ModuleInfo { name: "server" });
 
+    #[cfg(feature = "discord")]
+    out.push(ModuleInfo { name: "discord" });
+
     out
 }
