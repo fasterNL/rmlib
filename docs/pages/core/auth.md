@@ -4,7 +4,7 @@ Official Microsoft / Minecraft account authentication.
 
 This is the counterpart of [`extra::ely::auth`](../extra/ely.md) for official Mojang/Microsoft accounts: device-code login, token refresh, and a full Xbox Live → XSTS → Minecraft Services profile flow.
 
-Credentials are stored in `auth_path/ms.json` (see [`core::config`](config.md)). `auth_path` defaults to `~/rml/auth`.
+Credentials are stored in `auth_path/ms.json` (see [`core::config`](config.md)), [encrypted](secret.md) where the system allows it. `auth_path` defaults to `~/rml/auth`.
 
 Every function that reads or writes `ms.json` has an `_at` variant taking `Option<&Path>`:
 
@@ -191,9 +191,9 @@ pub fn tokens_file() -> Result<PathBuf, AuthError>
 pub fn tokens_file_at(dir: Option<&Path>) -> Result<PathBuf, AuthError>
 ```
 
-- `save_tokens*` write `ms.json` atomically (creating the directory if needed).
-- `load_tokens*` return `Ok(None)` if the file is absent **or** cannot be parsed — a corrupt file is treated as "not logged in" rather than an error.
-- `clear_tokens*` remove `ms.json` if it exists.
+- `save_tokens*` write `ms.json` atomically (creating the directory if needed), [encrypted](secret.md) where the system allows it.
+- `load_tokens*` return `Ok(None)` if the file is absent. One that cannot be decrypted is `AuthError::Unreadable`, one that cannot be parsed is `AuthError::Json`. Reading encrypts a file that is not encrypted yet.
+- `clear_tokens*` remove `ms.json` if it exists, readable or not.
 - `tokens_file*` return the resolved path, useful for diagnostics.
 
 The `_at` variants take an explicit directory; the plain variants resolve `auth_path` from the config.
@@ -218,6 +218,7 @@ pub enum AuthError {
     InvalidResponse(String),
     DeviceCodeExpired,
     Xbox(u64),
+    Unreadable(String),
 }
 ```
 
@@ -225,13 +226,14 @@ pub enum AuthError {
 |---|---|
 | `Io` | `ms.json` cannot be read or written. |
 | `Http` | A request failed at the transport level. |
-| `Json` | A response body could not be deserialized. |
+| `Json` | A response body or `ms.json` could not be deserialized. |
 | `Config` | `paths.json` could not be loaded (so `auth_path` is unknown). |
 | `Status { .. }` | A non-success HTTP status that is not handled as "no license". |
 | `DeviceCode { .. }` | The device-code endpoint returned an unexpected error. |
 | `InvalidResponse(_)` | A response was well-formed JSON but missing expected fields. |
 | `DeviceCodeExpired` | The user did not confirm the device code in time, or there was no connection until it expired. |
 | `Xbox(_)` | Xbox does not let the account in; see [`get_profile`](#get_profile). |
+| `Unreadable(_)` | `ms.json` was encrypted by another user or computer, is damaged, or the password store with its key is not available. The text says what to do. |
 
 ## Notes
 
@@ -243,5 +245,6 @@ pub enum AuthError {
 ## See also
 
 - [Config](config.md) — `auth_path` and `ms.json` location.
+- [Saved logins](secret.md) — how `ms.json` is encrypted.
 - [extra::Ely.by](../extra/ely.md) — the alternative (non-official) auth flow.
 - [FFI — Auth](../ffi/auth.md) — C exports for this module.

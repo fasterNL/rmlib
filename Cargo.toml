@@ -33,6 +33,7 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled"],
 
 [target.'cfg(target_os = "linux")'.dependencies]
 aes = { version = "0.9", optional = true }
+aes-gcm = "0.11"
 cbc = { version = "0.2", features = ["alloc"], optional = true }
 pbkdf2 = { version = "0.13", optional = true }
 secret-service = { version = "6", default-features = false, features = ["rt-tokio", "crypto-rust"], optional = true }
@@ -60,7 +61,7 @@ required-features = ["server"]
 
 [features]
 default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
-core = ["dep:libc", "dep:windows-sys"]
+core = ["dep:libc", "dep:windows-sys", "dep:secret-service", "dep:base64"]
 ely = [
     "core",
     "reqwest/multipart",

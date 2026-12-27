@@ -13,6 +13,8 @@ auth_path/profiles/ely/<username>.json
 auth_path/profiles/ms/<username>.json
 ```
 
+They are [encrypted](../core/secret.md) where the system allows it: another user or computer cannot open a copy.
+
 Instance files live wherever the caller puts them; by default `<game_path>/rml.json` (`DEFAULT_INSTANCE_FILE`).
 
 `auth_path` comes from `core::config` (`~/rml/auth` by default). Every profile function has an `_at` variant taking `Option<&Path>`:
@@ -46,7 +48,7 @@ Names are checked like profile names. A default profile has to be saved already 
 
 ## Choosing launch credentials
 
-`find_profile(auth_dir, kind, username, refresh, on_warning)` loads a saved profile and, with `refresh`, renews a Microsoft token that is about to expire. An unreadable file or a failed refresh is reported as an `AccountWarning`; after a failed refresh the saved token is used.
+`find_profile(auth_dir, kind, username, refresh, on_warning)` loads a saved profile and, with `refresh`, renews a Microsoft token that is about to expire. An unreadable file or a failed refresh is reported as an `AccountWarning`; after a failed refresh the saved token is used. `AccountWarning::NotEncrypted` tells that the file of the profile is open, because nothing on this computer can encrypt it.
 
 `Account::resolve(username, uuid, token, xuid, profile)` picks each value: explicit, then profile, then the offline default.
 
@@ -104,6 +106,8 @@ Optional fields are omitted from the JSON when they are `None`. Files saved with
 
 ### Example profile
 
+Before it is encrypted:
+
 ```json
 {
   "username": "Musek",
@@ -133,8 +137,8 @@ pub fn list_profiles(kind: ProfileKind) -> Result<Vec<String>, ProfileError>
 ```
 
 - `save_profile*` writes the file atomically, creating `profiles/<kind>/` if needed. Returns the written path.
-- `load_profile*` returns `Ok(None)` if the file does not exist, and a `ProfileError::Json` error if it exists but cannot be parsed.
-- `delete_profile*` removes the file; deleting a missing profile is not an error.
+- `load_profile*` returns `Ok(None)` if the file does not exist, `ProfileError::Unreadable` if it cannot be decrypted and `ProfileError::Json` if it cannot be parsed. Reading encrypts a file that is not encrypted yet.
+- `delete_profile*` removes the file, readable or not; deleting a missing profile is not an error.
 - `list_profiles*` returns the usernames (file stems), sorted. A missing directory yields an empty list.
 
 ```rust
@@ -179,7 +183,7 @@ The Minecraft token lives about a day, so a saved profile goes stale. Each profi
 - `Err(ProfileError::NotFound(_))` — there is no Microsoft profile with this name.
 - `Err(ProfileError::NoRefreshToken)` — the token expires within an hour and the profile has no `refresh_token`.
 - `Err(ProfileError::Auth(_))` — refreshing the tokens or getting the Minecraft profile failed.
-- `Err(ProfileError::Io(_))`, `Json(_)` or `Config(_)` — as for `load_profile*` and `save_profile*`.
+- `Err(ProfileError::Io(_))`, `Json(_)`, `Unreadable(_)` or `Config(_)` — as for `load_profile*` and `save_profile*`.
 
 ### Example
 
@@ -290,6 +294,7 @@ pub enum ProfileError {
     Auth(AuthError),
     NotFound(String),
     NoRefreshToken,
+    Unreadable(String),
 }
 ```
 
@@ -301,9 +306,11 @@ pub enum ProfileError {
 | `Auth` | Refreshing a Microsoft profile failed — see [`AuthError`](../core/auth.md#error-type). |
 | `NotFound` | `refresh_ms_profile*` found no Microsoft profile with this name. |
 | `NoRefreshToken` | The token of a Microsoft profile expires within an hour and the profile has no `refresh_token`. |
+| `Unreadable` | The file was encrypted by another user or computer, is damaged, or the password store with its key is not available. The text says what to do. |
 
 ## See also
 
 - [Config](../core/config.md) — `auth_path`.
+- [Saved logins](../core/secret.md) — how the profiles are encrypted.
 - [Auth](../core/auth.md) — official Microsoft login, whose `McProfile` maps onto `Profile`.
 - [Ely.by](ely.md) — Ely.by login, whose `AuthResult` maps onto `Profile`.

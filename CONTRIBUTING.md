@@ -131,6 +131,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | Crate-root items (`VERSION`, `NAME`, `available_modules`, …) | `docs/pages/lib.md` |
     | `core::auth` | `docs/pages/core/auth.md` |
     | `core::config` | `docs/pages/core/config.md` |
+    | `core::secret` | `docs/pages/core/secret.md` |
     | `core::types` | `docs/pages/core/types.md` |
     | `core::version` | `docs/pages/core/version.md` |
     | `core::version::install` | `docs/pages/core/version-install.md` |
@@ -370,6 +371,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | Элементы на корне крейта (`VERSION`, `NAME`, `available_modules`, …) | `docs/pages/lib.md` |
     | `core::auth` | `docs/pages/core/auth.md` |
     | `core::config` | `docs/pages/core/config.md` |
+    | `core::secret` | `docs/pages/core/secret.md` |
     | `core::types` | `docs/pages/core/types.md` |
     | `core::version` | `docs/pages/core/version.md` |
     | `core::version::install` | `docs/pages/core/version-install.md` |

@@ -97,6 +97,7 @@ Same JSON shape as `rmlib_ms_auth_login`. Free with `rmlib_string_free`.
 Returns `NULL` and sets `rmlib_last_error` if:
 
 - there is no saved `ms.json` in the target directory (`"no saved ms tokens; run rmlib_ms_auth_login first"`),
+- `ms.json` cannot be [decrypted](../core/secret.md#files-that-cannot-be-read),
 - the refresh token is expired or revoked,
 - the network or filesystem fails.
 

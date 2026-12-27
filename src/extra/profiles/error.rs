@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::core::secret::SecretError;
+
 #[derive(Debug)]
 pub enum ProfileError {
     Io(std::io::Error),
@@ -8,6 +10,8 @@ pub enum ProfileError {
     Auth(crate::core::auth::AuthError),
     NotFound(String),
     NoRefreshToken,
+    /// The profile was encrypted by another user or computer, or is damaged.
+    Unreadable(String),
 }
 
 impl fmt::Display for ProfileError {
@@ -19,6 +23,7 @@ impl fmt::Display for ProfileError {
             ProfileError::Auth(e) => write!(f, "auth error: {e}"),
             ProfileError::NotFound(username) => write!(f, "profile not found: {username}"),
             ProfileError::NoRefreshToken => write!(f, "profile has no refresh token"),
+            ProfileError::Unreadable(message) => f.write_str(message),
         }
     }
 }
@@ -44,6 +49,18 @@ impl From<std::io::Error> for ProfileError {
 impl From<serde_json::Error> for ProfileError {
     fn from(e: serde_json::Error) -> Self {
         ProfileError::Json(e)
+    }
+}
+
+impl From<SecretError> for ProfileError {
+    fn from(e: SecretError) -> Self {
+        match e {
+            SecretError::Io(e) => ProfileError::Io(e),
+            SecretError::Json(e) => ProfileError::Json(e),
+            SecretError::Unreadable(message) | SecretError::Closed(message) => {
+                ProfileError::Unreadable(message)
+            }
+        }
     }
 }
 
