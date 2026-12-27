@@ -21,10 +21,11 @@ Thanks for your interest in the project!
 - `extra/neoforge` (feature `neoforge`) — NeoForge: version listing and installation.
 - `extra/profiles` (feature `profiles`) — saved account profiles for Ely.by and Microsoft accounts.
 - `extra/modrinth` (feature `modrinth`) — Modrinth API client: search, metadata, installation.
+- `extra/curseforge` (feature `curseforge`) — CurseForge API client: search, metadata, installation. The launcher passes the API key.
 - `extra/instances` (feature `instances`, implies `profiles`) — named instances: management, install-on-demand, launch, crash analysis (`crash/`).
 - `extra/resman` (features `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — local content manager for installed mods, resource packs, shader packs and worlds.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "curseforge", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -36,7 +37,7 @@ src/
 │   ├── types/
 │   ├── version/
 │   └── test.rs
-├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "resman*"
+├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "curseforge" | "resman*"
 │   ├── mod.rs
 │   ├── ely/
 │   ├── fabric/
@@ -44,6 +45,7 @@ src/
 │   ├── neoforge/
 │   ├── profiles/
 │   ├── modrinth/
+│   ├── curseforge/
 │   └── resman/
 └── ffi/                # feature = "ffi" — C ABI exports (see "FFI" section)
     ├── mod.rs
@@ -144,6 +146,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::neoforge` | `docs/pages/extra/neoforge.md` |
     | `extra::profiles` | `docs/pages/extra/profiles.md` |
     | `extra::modrinth` | `docs/pages/extra/modrinth.md` |
+    | `extra::curseforge` | `docs/pages/extra/curseforge.md` |
     | `extra::instances` | `docs/pages/extra/instances.md` |
     | `extra::instances` snapshots, upgrades | `docs/pages/extra/instances-snapshots.md` |
     | `extra::instances` export, import, shortcuts, playtime, clean | `docs/pages/extra/instances-tools.md` |
@@ -262,9 +265,10 @@ Questions and suggestions — in Issues.
 - `extra/profiles` (фича `profiles`) — сохранённые профили аккаунтов Ely.by и Microsoft.
 - `extra/instances` (фича `instances`, подразумевает `profiles`) — именованные сборки: управление, доустановка, запуск.
 - `extra/modrinth` (фича `modrinth`) — клиент Modrinth API: поиск, метаданные, установка.
+- `extra/curseforge` (фича `curseforge`) — клиент CurseForge API: поиск, метаданные, установка. Ключ API передаёт лаунчер.
 - `extra/resman` (фичи `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — локальный менеджер модов, ресурспаков, шейдеров и миров.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "curseforge", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -276,7 +280,7 @@ src/
 │   ├── types/
 │   ├── version/
 │   └── test.rs
-├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "resman*"
+├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "curseforge" | "resman*"
 │   ├── mod.rs
 │   ├── ely/
 │   ├── fabric/
@@ -284,6 +288,7 @@ src/
 │   ├── neoforge/
 │   ├── profiles/
 │   ├── modrinth/
+│   ├── curseforge/
 │   └── resman/
 └── ffi/                # фича = "ffi" — экспорты C ABI (см. раздел «FFI»)
     ├── mod.rs
@@ -383,6 +388,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::neoforge` | `docs/pages/extra/neoforge.md` |
     | `extra::profiles` | `docs/pages/extra/profiles.md` |
     | `extra::modrinth` | `docs/pages/extra/modrinth.md` |
+    | `extra::curseforge` | `docs/pages/extra/curseforge.md` |
     | `extra::instances` | `docs/pages/extra/instances.md` |
     | `extra::instances` snapshots, upgrades | `docs/pages/extra/instances-snapshots.md` |
     | `extra::instances` export, import, shortcuts, playtime, clean | `docs/pages/extra/instances-tools.md` |

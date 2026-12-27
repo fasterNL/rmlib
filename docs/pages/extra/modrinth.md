@@ -344,6 +344,7 @@ HTTP 4xx/5xx are converted from Modrinth's JSON error body into `Api { code, des
 
 ## See also
 
+- [CurseForge](curseforge.md)
 - [Config](../core/config.md)
 - [Fabric](fabric.md) / [Quilt](quilt.md) / [NeoForge](neoforge.md)
 - [FFI — Modrinth](../ffi/modrinth.md)

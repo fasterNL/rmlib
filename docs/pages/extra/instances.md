@@ -40,7 +40,8 @@ let status = launch(&prepared, None, |output| {
 | `delete(name)` | Refuses a directory without `rml.json`; never follows links |
 | `import_mrpack(archive, name, on_progress)` | Features `modrinth` and, per pack, `fabric` / `quilt` / `neoforge` |
 | `import_mrpack_without(archive, name, skip, on_progress)` | The same without some [optional files](modrinth.md#modrinth-modpacks) of the pack |
-| `preview_mrpack(archive)`, `preview_prism(source)` | `ImportPreview` of what an import would make: name, Minecraft version, loader, files and `skipped`. Writes and downloads nothing |
+| `import_curseforge(client, archive, name, downloads, on_progress)` | The same for a [modpack of CurseForge](instances-snapshots.md#modpacks-of-curseforge). Feature `curseforge` too |
+| `preview_mrpack(archive)`, `preview_curseforge(client, archive, downloads)`, `preview_prism(source)` | `ImportPreview` of what an import would make: name, Minecraft version, loader, files and `skipped`. Writes and downloads nothing |
 
 `validate_name` rejects separators, `..`, a leading dot, dash or space, a trailing dot or space, control characters, characters and names reserved by Windows, and names over 64 characters. Names differing only in case collide. `sanitize_name` turns any text into a valid name.
 
