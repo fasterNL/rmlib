@@ -80,7 +80,8 @@ Everything `core::config` + `core::run` need to assemble a launch. Taken by [`bu
 `run_client` and `run_client_to_log` print the resolved launch configuration before
 spawning Java. This includes profile and player IDs, Ely.by/Betacraft state, Java,
 paths, loaders and custom arguments. Tokens are abbreviated to six leading and six
-trailing characters; short tokens are masked.
+trailing characters; short tokens are masked. Escape sequences and control characters
+in the values are left out.
 
 ### Example
 
@@ -215,7 +216,7 @@ Assembles the command (exactly as `build_argv` would), then spawns a Java execut
 
 By default it uses `java` from `PATH`; set `runtime_path` to use the Java installed by [`core::java`](../java.md), or `java_path` to launch with a custom JDK.
 
-Same as [`spawn_client`](#spawn_client) without captured output, followed by [`GameHandle::wait`](#gamehandlewait). Waiting does **not** block a runtime thread.
+The game shares the console and stdin of the current process, as with [`spawn_client`](#spawn_client) without captured output. Its stdout and stderr are printed to those of the current process as they come, but without escape sequences, colors included, and without control and text direction characters: a chat message or a mod cannot control the terminal. On Windows text in the system code page is printed correctly too. Waiting does **not** block a runtime thread.
 
 ### Behaviour
 
@@ -228,7 +229,7 @@ Same as [`spawn_client`](#spawn_client) without captured output, followed by [`G
 7. Spawns `argv[0]` with `argv[1..]` in that directory.
     - On spawn failure, returns `Err("failed to execute java process: <e>")`.
 8. Prints `Status::Ok: instance started successfully! Press Ctrl+C to exit.`.
-9. Waits for the game to exit.
+9. Waits for the game to exit, and up to 2 seconds more for its output if a process it started keeps it open.
     - On success, prints `Status::Ok: game exited with status: <status>` and returns `Ok(status)`.
     - On error, returns `Err("error waiting for game process: <e>")`.
 
@@ -269,7 +270,7 @@ Versions before 1.6 play sounds only from `<game_path>/resources`, so their asse
 | Parameter | Meaning |
 |---|---|
 | `opts` | The launch to start, see [`LaunchOptions`](#launchoptions). |
-| `capture_output` | If `true`, the game's stdout and stderr are read with [`GameHandle::next_line`](#gamehandlenext_line), stdin is closed, and on Windows no console window opens. If `false`, the game uses the stdin, stdout and stderr of the current process, as in `run_client`. |
+| `capture_output` | If `true`, the game's stdout and stderr are read with [`GameHandle::next_line`](#gamehandlenext_line), stdin is closed, and on Windows no console window opens. If `false`, the game uses the stdin, stdout and stderr of the current process; what it prints is not cleaned, unlike in `run_client`. |
 
 With `capture_output = true`, read the lines until `None`. Up to 4096 lines wait in a queue; when it is full, the game stops at its next line of output until the lines are read.
 
