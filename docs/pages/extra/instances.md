@@ -38,7 +38,7 @@ let status = launch(&prepared, None, |output| {
 | `clone_instance(src, dst)` | All or nothing. Links are copied as links; links into the source are redirected into the copy |
 | `rename(name, new)` | The directory moves with playtime, snapshots and all. Paths of the settings that lead into it follow and shortcuts are renewed (`RenameReport`). Refuses a taken name and, with `InstanceError::Running`, a running game |
 | `delete(name)` | Refuses a directory without `rml.json`; never follows links |
-| `import_mrpack(archive, name, on_progress)` | Features `modrinth` and, per pack, `fabric` / `quilt` / `neoforge` |
+| `import_mrpack(archive, name, on_progress)` | Features `modrinth` and, per pack, `fabric` / `quilt` / `neoforge` / `forge` |
 | `import_mrpack_without(archive, name, skip, on_progress)` | The same without some [optional files](modrinth.md#modrinth-modpacks) of the pack |
 | `preview_mrpack(archive)`, `preview_prism(source)` | `ImportPreview` of what an import would make: name, Minecraft version, loader, files and `skipped`. Writes and downloads nothing |
 
@@ -48,7 +48,7 @@ let status = launch(&prepared, None, |output| {
 
 The `InstanceConfig` fields are all optional in the file; `game_path` is ignored, because the instance is the game directory. An imported modpack is recorded under `"pack": {"name": …, "version": …}`, and its files in `rml-pack.json`, see [updating a modpack](instances-snapshots.md#updating-and-repairing-a-modpack).
 
-A `fabric`, `quilt` or `neoforge` value of `"latest"` is resolved on the first launch and replaced with the chosen release; for Quilt that is the newest one that is not a beta. An instance has one mod loader: `Instance::loader()` returns it as `Loader`, and more than one is an error.
+A `fabric`, `quilt`, `neoforge` or `forge` value of `"latest"` is resolved on the first launch and replaced with the chosen release; for Quilt that is the newest one that is not a beta. An instance has one mod loader: `Instance::loader()` returns it as `Loader`, and more than one is an error.
 
 Export, Prism import, wrappers, shortcuts, playtime and cleaning are in [sharing and upkeep](instances-tools.md).
 
@@ -72,7 +72,7 @@ If `rml.json` has `world_backup_keep`, `launch` first backs up the changed [worl
 
 `launch_stoppable` is `launch` with a `tokio::sync::mpsc` receiver of `Stop::Terminate` (`SIGTERM` to the game; on Windows its window is closed) and `Stop::Kill`. It still waits for the game and records the playtime exactly; a stop sent before the game starts gives `InstanceError::Stopped`. A launcher should handle its signals this way, as `rml run` does: one that dies of them loses the time since the last save.
 
-Errors are the `InstanceError` enum. `prepare` and `launch` write nothing to stdout: progress arrives as events, Java installer messages go to stderr, and the NeoForge installer output is captured, with its last lines in the error if it fails. When passing the result to `build_command_with`, set `logs` to `true` to keep it that way.
+Errors are the `InstanceError` enum. `prepare` and `launch` write nothing to stdout: progress arrives as events, Java installer messages go to stderr, and the output of the NeoForge and Forge installers is captured, with its last lines in the error if it fails. When passing the result to `build_command_with`, set `logs` to `true` to keep it that way.
 
 ## Icon
 

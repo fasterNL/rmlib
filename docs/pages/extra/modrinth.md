@@ -2,7 +2,7 @@
 
 Client for the [Modrinth API v2](https://docs.modrinth.com/api/): project search, project/version metadata, user and team info, tag directories, and content installation.
 
-This is an optional area behind the `modrinth` feature (implies `core`). It does not depend on `ely`/`fabric`/`quilt`/`neoforge`.
+This is an optional area behind the `modrinth` feature (implies `core`). It does not depend on `ely`/`fabric`/`quilt`/`neoforge`/`forge`.
 
 !!! note "Not supported"
     - **Server plugins** are out of scope for this module.
@@ -345,7 +345,7 @@ HTTP 4xx/5xx are converted from Modrinth's JSON error body into `Api { code, des
 ## See also
 
 - [Config](../core/config.md)
-- [Fabric](fabric.md) / [Quilt](quilt.md) / [NeoForge](neoforge.md)
+- [Fabric](fabric.md) / [Quilt](quilt.md) / [NeoForge](neoforge.md) / [Forge](forge.md)
 - [FFI — Modrinth](../ffi/modrinth.md)
 ## Modrinth modpacks
 

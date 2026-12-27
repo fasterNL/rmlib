@@ -23,6 +23,7 @@ pub struct LaunchOptions {
     pub fabric_version: Option<String>,
     pub quilt_version: Option<String>,
     pub neoforge_version: Option<String>,
+    pub forge_version: Option<String>,
     pub ram_count: String,
     pub username: String,
     pub profile_name: Option<String>,
@@ -54,6 +55,7 @@ Everything `core::config` + `core::run` need to assemble a launch. Taken by [`bu
 | `fabric_version` | Fabric Loader version, if any. |
 | `quilt_version` | Quilt Loader version, if any. Not used when `fabric_version` is set. |
 | `neoforge_version` | NeoForge version, if any. |
+| `forge_version` | Forge version, if any. Not used when another loader is set. |
 | `ram_count` | Heap size (e.g. `"4G"`). |
 | `username` | Player name. |
 | `profile_name` | Saved account profile selector, when credentials came from one. |
@@ -114,7 +116,7 @@ Returns the working directory of the launch — `spawn_path`, or `game_path` if 
 
 `version_json` replaces `versions/<id>/<id>.json`. `inheritsFrom` is still looked up in `versions_path`, and may name the version of the same id. `version_id` still picks the loader profile and, when `native_path` is empty, the natives.
 
-The client JAR is, in this order: `client_jar`; with `version_json`, the file of the same name and extension `.jar` beside it; the installed one. It stands on the classpath instead of the installed JAR. With NeoForge `client_jar` is an error and a JAR beside the JSON is not used: NeoForge does not take the game from it.
+The client JAR is, in this order: `client_jar`; with `version_json`, the file of the same name and extension `.jar` beside it; the installed one. It stands on the classpath instead of the installed JAR. With NeoForge `client_jar` is an error and a JAR beside the JSON is not used: NeoForge does not take the game from it. The same goes for Forge since Minecraft 1.13.
 
 Both paths may start with `~` or be relative to the current directory; they are made absolute. A file that is missing or not a regular file is an error. Nothing is installed or copied for them, and libraries that are not on disk are left out, as always.
 
@@ -156,7 +158,7 @@ Returns the full `java` argument vector for the launch — the same vector `run_
 Internally:
 
 1. `prepare_paths(version_id, versions_path, assets_path, libs_path, native_path, game_path)`, with [`version_json` and `client_jar`](#files-given-directly) in place of the installed files.
-2. `load_version_data(version_id, fabric_version, neoforge_version, &paths, logs)`, or `load_quilt_version_data(version_id, quilt_version, &paths, logs)` for Quilt.
+2. `load_version_data(version_id, fabric_version, neoforge_version, &paths, logs)`, or `load_quilt_version_data(version_id, quilt_version, &paths, logs)` for Quilt and `load_forge_version_data(version_id, forge_version, &paths, logs)` for Forge.
 3. Checks the file of [`prepare_log_config`](#prepare_log_config), if the version needs one.
 4. `resolve_environment()`.
 5. `build_classpath(...)`.
@@ -307,7 +309,7 @@ pub async fn prepare_log_config(opts: &LaunchOptions) -> Result<(), String>
 
 Downloads the file that protects the game from Log4Shell, if the version needs one and it is not in `<assets_path>/log_configs` yet. [`install`](../version-install.md#install) downloads it with the assets; `run_client` and `spawn_client` call this function for versions installed before. `build_argv` and `build_command` do not, and return an error without the file: call it before them.
 
-Log4Shell is a hole in Log4j that other players can use through the chat. The protection depends on the Log4j in the classpath, or on the oldest one in the version JSON if none is installed:
+Log4Shell is a hole in Log4j that other players can use through the chat. The protection depends on the Log4j in the classpath, that of the mod loader if it brings one, or on the oldest one in the version JSON if none is installed:
 
 | Log4j | Minecraft | Protection |
 |---|---|---|
@@ -407,7 +409,7 @@ One line of the game's output. Derives `Debug`, `Clone`, `PartialEq`, `Eq`, `Ser
 
 ## Error handling
 
-`build_argv` / `build_command` return `Err(String)` when the version JSON is missing, unreadable or invalid, when `mainClass` is absent, when the profile of the requested Fabric, Quilt or NeoForge version is not installed, or when the file of [`prepare_log_config`](#prepare_log_config) is missing or damaged. They never panic.
+`build_argv` / `build_command` return `Err(String)` when the version JSON is missing, unreadable or invalid, when `mainClass` is absent, when the profile of the requested Fabric, Quilt, NeoForge or Forge version is not installed, or when the file of [`prepare_log_config`](#prepare_log_config) is missing or damaged. They never panic.
 
 `run_client` returns the same `Err(String)` from `build_argv`, plus spawn and wait errors, and `Ok(ExitStatus)` once the game exits.
 
