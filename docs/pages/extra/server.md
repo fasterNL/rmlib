@@ -40,7 +40,7 @@ Nothing is printed. Everything but `install` and `host` blocks for a moment.
 
 | File | Content |
 |---|---|
-| `rml-server.json` | `ServerConfig`: `version_id`, `ram`, `java`, `jvm_args`, `auto_restart`, and the core: `core`, `core_version`, `jar`. Unknown keys are kept |
+| `rml-server.json` | `ServerConfig`: `version_id`, `ram`, `java`, `jvm_args`, `auto_restart`, and the core: `core`, `core_version`, `jar`, `loads`. Unknown keys are kept |
 | `server.properties`, `eula.txt`, the world | Those of Minecraft |
 | `server.jar` | The jar that starts the server: Mojang's for vanilla, Fabric and Quilt (which use it as the game jar), the core's for Paper, Folia and Purpur. Replaced by `install` or `change` if it is not the chosen one |
 | `mods/`, `plugins/` | The content of the core. Never touched by `change` |
@@ -79,7 +79,25 @@ Settings: `core` is stored only for a core that is not vanilla; `core_version` o
 | `CoreChoice::custom(jar)` | The choice, with `jar` the file name |
 | `ServerChange::jar` | Another jar in the directory, also to turn a server into a custom one |
 
-`version_id` is still needed: it decides on Java and on the protection against [Log4Shell](#log4shell). `install` checks that the jar is there and is a zip, and installs Java. Mods and plugins of a custom server are not managed here (`NoContent`); what the jar loads by itself works. Changing to another core is refused while there is a `server.jar`, as it would be replaced.
+`version_id` is still needed: it decides on Java and on the protection against [Log4Shell](#log4shell). `install` checks that the jar is there and is a zip, and installs Java. Changing to another core is refused while there is a `server.jar`, as it would be replaced.
+
+### What it loads
+
+`Server::content()` is what a server loads, as a `ServerContent`: that of its core, or for a custom one, in this order:
+
+1. what was chosen with `Servers::set_content(name, Some(content))`, stored as `loads`; `None` goes back to finding it out, `Server::chosen_content()` reads it;
+2. what the jar is: the server launchers of Fabric and Quilt, Paper, Folia, Purpur, Spigot and CraftBukkit are recognised;
+3. the directory `mods/` or `plugins/`, if only one of them is there, or only one has jars.
+
+It is `None` for vanilla, and if nothing tells.
+
+| `ServerContent` | `dir()` | `loaders()` |
+|---|---|---|
+| `Of(core)` | That of the core | Those of the core |
+| `Plugins` | `plugins` | `spigot`, `bukkit` |
+| `Mods` | `mods` | None: the files are managed, but nothing is installed or upgraded from Modrinth until the loader is chosen |
+
+`as_str()` and `parse()` give and read `mods`, `plugins` or the name of the core; `ALL` lists them.
 
 ## Servers
 
@@ -207,7 +225,7 @@ The answer has `"ok": true` and the fields of the result, or `"ok": false` and a
 
 ## Mods and plugins
 
-With the feature `modrinth`. Files go to `ServerCore::content_dir()`: `mods` or `plugins`. A vanilla server is refused with `NoContent`.
+With the feature `modrinth`. Files go to the directory of [`Server::content()`](#what-it-loads): `mods` or `plugins`. A server for which it is `None` is refused with `NoContent`, mods of an unknown loader with `Refused`.
 
 | `Servers` | |
 |---|---|
