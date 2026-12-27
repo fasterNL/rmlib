@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use super::dto::{KeptReason, PackPlan, PackRepairOptions, PackUpdateOptions};
 use super::error::PackError;
 use super::plan::Arrived;
-use super::record::{Awaited, Numbered, PackFile, Place, Record};
+use super::record::{Awaited, Numbered, PackFile, Place, Record, mod_ids};
 use crate::extra::curseforge::BlockedFile;
-use crate::extra::instances::Skipped;
+use crate::extra::instances::Loader;
 use crate::extra::instances::curseforge::{Resolved, resolve};
 
 /// Where a file may already be, maybe by another name.
@@ -15,13 +15,6 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
     let names = ["mods", "resourcepacks", "shaderpacks", "datapacks"];
     let all = names.map(|name| dir.join(name));
     all.into_iter().filter(|dir| dir.is_dir()).collect()
-}
-
-fn gone(one: &Awaited) -> Skipped {
-    Skipped::Gone {
-        project: one.id.project,
-        file: one.id.file,
-    }
 }
 
 /// Fills in the files of `new`. A mod whose new file only a browser may download stays
@@ -48,7 +41,7 @@ pub(super) async fn fill_update(
                 place: Place::Gone,
                 ..file.clone()
             }),
-            None => plan.left_out.push(gone(&one)),
+            None => plan.left_out.push(one.gone()),
         }
     }
     for (blocked, file) in found.blocked {
@@ -79,6 +72,12 @@ pub(super) async fn fill_update(
         }));
         plan.blocked.push(blocked);
     }
+    // The mods in a new file are not known before it is there
+    for file in &mut new.files {
+        let same = old.files.iter().filter(|o| o.project() == file.project());
+        let same = same.max_by_key(|old| old.curseforge == file.curseforge);
+        file.mods = same.map(|old| old.mods.clone()).unwrap_or_default();
+    }
     Ok(())
 }
 
@@ -90,6 +89,7 @@ pub(super) async fn fill_repair(
     record: &mut Record,
     missing: &[String],
     options: &PackRepairOptions,
+    loader: Option<Loader>,
 ) -> Result<(Vec<Arrived>, Vec<(BlockedFile, String)>), PackError> {
     let (mut arrived, mut blocked) = (Vec::new(), Vec::new());
     let of_curseforge = record.fingerprint.is_some();
@@ -118,7 +118,7 @@ pub(super) async fn fill_repair(
             Some(file) => file.place = Place::Gone,
             None => {
                 record.awaited.retain(|awaited| awaited.id != one.id);
-                plan.left_out.push(self::gone(one));
+                plan.left_out.push(one.gone());
             }
         }
     }
@@ -127,12 +127,15 @@ pub(super) async fn fill_repair(
         blocked.push((file, packed.file.path.clone()));
         files.push(packed);
     }
-    for file in files {
+    for mut file in files {
         let same = |old: &&mut PackFile| old.curseforge == file.curseforge;
         if let Some(known) = record.files.iter_mut().find(same) {
             known.file.downloads = file.file.downloads;
             known.place = file.place;
         } else if file.place != Place::BrowserOnly {
+            if let Place::Here(path) = &file.place {
+                file.mods = mod_ids(path, loader);
+            }
             let is_this = |one: &Awaited| Some(one.id) == file.curseforge;
             let instead = record.awaited.iter().find(|one| is_this(one));
             let instead = instead.and_then(|one| one.instead);

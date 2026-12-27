@@ -93,8 +93,8 @@ pub use store::{Instance, Instances, Loader, PackInfo};
     )
 ))]
 pub use upgrade::{
-    ModUpgrade, NewMod, OtherLoaderDependency, Problem, SkippedMod, UpgradeError, UpgradeEvent,
-    UpgradeKind, UpgradeOptions, UpgradePlan, UpgradeReport,
+    ModSource, ModUpgrade, NewMod, OtherLoaderDependency, Problem, SkippedMod, UpgradeError,
+    UpgradeEvent, UpgradeKind, UpgradeOptions, UpgradePlan, UpgradeReport,
 };
 #[cfg(all(feature = "modrinth", feature = "server"))]
 pub(crate) use upgrade::{Site, channel_of, check_unchanged, install_plan, stage, upgrade_plan};

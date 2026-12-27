@@ -9,6 +9,7 @@ use super::error::PackError;
 #[cfg(feature = "curseforge")]
 use crate::extra::instances::curseforge::{is_curseforge_pack, open};
 use crate::extra::instances::snapshot::{PACK_FILE, is_pack_path};
+use crate::extra::instances::{Loader, Skipped};
 use crate::extra::modrinth::hash::sha1_file;
 use crate::extra::modrinth::{MrpackFile, Pack, PackSide, with_slashes};
 
@@ -44,6 +45,9 @@ pub(in crate::extra::instances) struct PackFile {
     pub file: MrpackFile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curseforge: Option<FileId>,
+    /// The ids of the mods in a file of CurseForge. Versions from other sites have them too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mods: Vec<String>,
     #[serde(skip)]
     pub place: Place,
 }
@@ -53,6 +57,7 @@ impl From<MrpackFile> for PackFile {
         Self {
             file,
             curseforge: None,
+            mods: Vec::new(),
             place: Place::NotAsked,
         }
     }
@@ -79,8 +84,22 @@ impl PackFile {
     }
 }
 
+/// The ids of the mods in a file, as far as this build can read them.
+#[cfg_attr(not(feature = "resman-mods"), allow(unused_variables))]
+pub(super) fn mod_ids(path: &Path, loader: Option<Loader>) -> Vec<String> {
+    #[cfg(feature = "resman-mods")]
+    if let Some(loader) = loader {
+        return crate::extra::resman::mods::compat::mod_ids(path, loader);
+    }
+    Vec::new()
+}
+
 pub(super) fn curseforge_project(id: u32) -> String {
     format!("cf:{id}")
+}
+
+pub(super) fn is_curseforge(project: &str) -> bool {
+    project.starts_with("cf:")
 }
 
 /// A file that the instance still waits for: only a browser may download it.
@@ -94,14 +113,21 @@ pub(in crate::extra::instances) struct Awaited {
     pub instead: Option<u32>,
 }
 
+#[cfg_attr(not(feature = "curseforge"), allow(dead_code))]
 impl Awaited {
-    #[cfg_attr(not(feature = "curseforge"), allow(dead_code))]
     pub fn of(file: &PackFile) -> Option<Self> {
         Some(Self {
             id: file.curseforge?,
             required: !file.file.optional,
             instead: None,
         })
+    }
+
+    pub fn gone(&self) -> Skipped {
+        Skipped::Gone {
+            project: self.id.project,
+            file: self.id.file,
+        }
     }
 }
 
@@ -235,6 +261,19 @@ impl Record {
         let text = serde_json::to_vec_pretty(self)
             .map_err(|e| PackError::io(&path)(std::io::Error::other(e)))?;
         musutils::fs::write_atomic(&path, text).map_err(PackError::io(&path))
+    }
+
+    pub fn note_mods(&mut self, dir: &Path, loader: Option<Loader>) {
+        let unknown = |file: &&mut PackFile| file.curseforge.is_some() && file.mods.is_empty();
+        for file in self.files.iter_mut().filter(unknown) {
+            let path = dir.join(&file.file.path);
+            let ids = mod_ids(&path, loader);
+            // A file of the player can have its name
+            let is_it = |sha1: String| sha1.eq_ignore_ascii_case(&file.file.sha1);
+            if !ids.is_empty() && sha1_file(&path).is_ok_and(is_it) {
+                file.mods = ids;
+            }
+        }
     }
 
     /// Without what CurseForge answered, which may not be stored.

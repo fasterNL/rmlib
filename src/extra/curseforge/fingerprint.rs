@@ -1,6 +1,8 @@
 //! The hash CurseForge knows files by: MurmurHash2 with the seed 1, of the bytes that are
 //! not a tab, line break or space.
 
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -95,6 +97,47 @@ impl CurseForge {
             found.extend(answer.data.exact_matches);
         }
         Ok(found)
+    }
+}
+
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub(crate) struct Print {
+    fingerprint: u32,
+    pub sha1: String,
+}
+
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+impl Print {
+    pub fn new(fingerprint: u32, sha1: &str) -> Self {
+        Self {
+            fingerprint,
+            sha1: sha1.to_ascii_lowercase(),
+        }
+    }
+
+    pub fn of(path: &Path, sha1: &str) -> std::io::Result<Self> {
+        Ok(Self::new(fingerprint_file(path)?, sha1))
+    }
+}
+
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+impl CurseForge {
+    /// By SHA-1: among millions of files another one can have the same fingerprint.
+    pub(crate) async fn identify(
+        &self,
+        files: &[Print],
+    ) -> Result<HashMap<String, FingerprintMatch>, CurseForgeError> {
+        if files.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let prints: Vec<u32> = files.iter().map(|file| file.fingerprint).collect();
+        let found = self.files_by_fingerprints(&prints).await?;
+        let known = |file: &Print| {
+            let mut found = found.iter();
+            let same = found.find(|found| found.file.sha1().as_ref() == Some(&file.sha1))?;
+            Some((file.sha1.clone(), same.clone()))
+        };
+        Ok(files.iter().filter_map(known).collect())
     }
 }
 

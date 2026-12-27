@@ -22,6 +22,8 @@ pub struct Data {
     pub cut: HashMap<String, usize>,
     /// The method and address of each request, and the key that came with it.
     pub seen: Vec<(String, Option<String>)>,
+    /// The fingerprints of each request about them.
+    pub prints: Vec<Vec<u64>>,
 }
 
 /// `BASE` in an answer is the address of this server, `OTHER` that of a foreign one.
@@ -229,6 +231,10 @@ fn listen(data: Arc<Mutex<Data>>, foreign: Option<String>) -> String {
                 let mut data = data.lock().unwrap_or_else(|e| e.into_inner());
                 let line = format!("{} {}", request.method, request.path);
                 data.seen.push((line, request.key.clone()));
+                if let Some(prints) = request.body["fingerprints"].as_array() {
+                    let prints = prints.iter().filter_map(Value::as_u64).collect();
+                    data.prints.push(prints);
+                }
                 let mut send = |status: u16, more: &str, body: &[u8], length: usize| {
                     let head = format!(
                         "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\n{more}Connection: close\r\n\r\n"

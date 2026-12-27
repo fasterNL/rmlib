@@ -20,8 +20,8 @@ use curseforge::{KEY, Site};
 use rmlib::extra::curseforge::{CurseForge, CurseForgeError, ReleaseType};
 use rmlib::extra::instances::{
     CurseForgeImport, InstanceError, Instances, KeptReason, Loader, PackError, PackPlan,
-    PackRepairOptions, PackUpdateOptions, Skipped, download_curseforge_pack, find_curseforge_pack,
-    is_curseforge_pack,
+    PackRepairOptions, PackUpdateOptions, ReplacedReason, Skipped, download_curseforge_pack,
+    find_curseforge_pack, is_curseforge_pack,
 };
 use serde_json::{Value, json};
 
@@ -118,6 +118,12 @@ impl Fixture {
         ))
     }
 
+    fn mod_jar(&self, id: &str, version: &str) -> Vec<u8> {
+        let about = json!({"schemaVersion": 1, "id": id, "version": version}).to_string();
+        let entries = [("fabric.mod.json", about.as_bytes())];
+        fs::read(zip(&self.tmp.join("mod.jar"), &entries)).unwrap()
+    }
+
     fn update(&self, pack: &Path) -> PackPlan {
         let mut options = PackUpdateOptions::default();
         options.curseforge = Some(self.client.clone());
@@ -141,7 +147,8 @@ impl Fixture {
             for entry in fs::read_dir(self.dir.join(folder)).into_iter().flatten() {
                 let entry = entry.unwrap();
                 let name = entry.file_name().into_string().unwrap();
-                let content = fs::read_to_string(entry.path()).unwrap();
+                let content = fs::read(entry.path()).unwrap();
+                let content = String::from_utf8_lossy(&content).into_owned();
                 all.insert(format!("{folder}/{name}"), content);
             }
         }
@@ -541,6 +548,78 @@ fn a_newer_mod_gives_way_to_that_of_the_pack() {
     let plan = f.update(&second);
     f.apply(&plan);
     assert_eq!(f.names(), ["mods/one-121.jar"]);
+}
+
+#[test]
+fn a_mod_from_another_site_is_known_by_its_id() {
+    let f = fixture("cfp_other_site");
+    for (file, version) in [(121, "1"), (131, "3"), (141, "4")] {
+        let (name, jar) = (format!("one-{file}.jar"), f.mod_jar("one", version));
+        f.site.file(file, 1, &name, &jar, "1.21.1 Fabric");
+    }
+    f.import(&f.pack("1", &[(1, 121)], &[]), false).unwrap();
+    // CurseForge does not know this file
+    let mods = f.dir.join("mods");
+    let upgrade = |from: &str| {
+        fs::remove_file(mods.join(from)).unwrap();
+        fs::write(mods.join("one-other.jar"), f.mod_jar("one", "2")).unwrap();
+    };
+    upgrade("one-121.jar");
+    for key in [true, false] {
+        let plan = f.repair(key, false);
+        assert!(plan.is_empty() && plan.kept.is_empty(), "{plan:?}");
+    }
+    let mut options = PackRepairOptions::default();
+    options.curseforge = Some(f.client.clone());
+    options.files = vec!["mods/one-121.jar".into()];
+    let plan = block_on(f.instances.plan_pack_repair("fun", &options)).unwrap();
+    assert_eq!(plan.updated[0].file, "mods/one-other.jar");
+    assert_eq!(plan.updated[0].new_file, "mods/one-121.jar");
+
+    let second = f.pack("2", &[(1, 131)], &[]);
+    let plan = f.update(&second);
+    assert_eq!(kept(&plan), []);
+    assert_eq!(plan.replaced[0].path, "mods/one-other.jar");
+    assert_eq!(plan.replaced[0].reason, ReplacedReason::OtherVersion);
+    f.apply(&plan);
+    assert_eq!(f.names(), ["mods/one-131.jar"]);
+    assert!(f.update(&second).is_empty());
+
+    upgrade("one-131.jar");
+    assert!(f.repair(true, false).is_empty());
+    fs::write(mods.join("one-other.jar"), f.mod_jar("more", "2")).unwrap();
+    assert_eq!(f.repair(true, false).added, ["mods/one-131.jar"]);
+    let plan = f.update(&f.pack("3", &[(1, 141)], &[]));
+    assert_eq!(kept(&plan), [("mods/one-141.jar", KeptReason::Deleted)]);
+}
+
+#[test]
+fn a_mod_with_the_name_of_a_file_of_the_pack_is_not_that_file() {
+    let f = fixture("cfp_occupied");
+    f.import(&f.pack("1", &[(1, 101)], &[]), false).unwrap();
+    let mods = f.dir.join("mods");
+    fs::write(mods.join("three-113.jar"), f.mod_jar("own", "1")).unwrap();
+    let plan = f.update(&f.pack("2", &[(1, 111), (3, 113)], &[]));
+    assert_eq!(kept(&plan), [("mods/three-113.jar", KeptReason::Occupied)]);
+    f.apply(&plan);
+    fs::remove_file(mods.join("three-113.jar")).unwrap();
+    fs::write(mods.join("own.jar"), f.mod_jar("own", "2")).unwrap();
+    assert_eq!(f.repair(true, false).added, ["mods/three-113.jar"]);
+}
+
+#[test]
+fn a_mod_for_a_browser_replaces_that_of_another_site() {
+    let f = fixture("cfp_other_browser");
+    let jar = f.mod_jar("two", "1");
+    f.site.file(122, 2, "two-122.jar", &jar, "1.21.1 Fabric");
+    f.site.forbid(2);
+    f.import(&f.pack("1", &[(2, 122)], &[]), false).unwrap();
+    let other = f.dir.join("mods/two-other.jar");
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    fs::write(other, f.mod_jar("two", "2")).unwrap();
+    fs::write(f.downloads.join("two.jar"), jar).unwrap();
+    f.apply(&f.repair(true, true));
+    assert_eq!(f.names(), ["mods/two-122.jar"]);
 }
 
 #[test]

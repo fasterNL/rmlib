@@ -113,27 +113,28 @@ impl Instances {
         names: &[String],
         channel: ReleaseType,
     ) -> Result<BTreeMap<String, CurseForgePackUpdates>, PackError> {
-        let mut prints = Vec::new();
+        let (mut instances, mut prints) = (Vec::new(), Vec::new());
         for name in names {
             let Ok(instance) = self.get(name) else {
                 continue;
             };
             if let Ok(print) = installed_print(name, &instance.dir) {
-                prints.push((instance, print));
+                instances.push((instance, print.sha1.clone()));
+                prints.push(print);
             }
         }
         let mut all = BTreeMap::new();
         if prints.is_empty() {
             return Ok(all);
         }
-        let wanted: Vec<u32> = prints.iter().map(|(_, print)| *print).collect();
-        let found = client.files_by_fingerprints(&wanted).await?;
-        let ids: Vec<u32> = found.iter().map(|found| found.id).collect();
+        let found = client.identify(&prints).await?;
+        let ids: Vec<u32> = found.values().map(|found| found.id).collect();
+        if ids.is_empty() {
+            return Ok(all);
+        }
         let projects = client.projects(&ids).await?;
-        for (instance, print) in prints {
-            let known = found
-                .iter()
-                .find(|found| found.file.file_fingerprint == u64::from(print));
+        for (instance, sha1) in instances {
+            let known = found.get(&sha1);
             let project = known.and_then(|known| projects.iter().find(|p| p.id == known.id));
             let (Some(known), Some(project)) = (known, project) else {
                 continue;

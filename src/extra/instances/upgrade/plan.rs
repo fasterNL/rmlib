@@ -3,9 +3,11 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "curseforge")]
+use super::curseforge::Asker;
 use super::dto::{
-    Download, ModUpgrade, NewMod, OtherLoaderDependency, Problem, SkippedMod, UpgradeKind,
-    UpgradeOptions, UpgradePlan,
+    Download, ModSource, ModUpgrade, NewMod, OtherLoaderDependency, Problem, SkippedMod,
+    UpgradeKind, UpgradeOptions, UpgradePlan,
 };
 use super::error::UpgradeError;
 use crate::extra::instances::{Instance, InstanceError, Instances};
@@ -22,33 +24,36 @@ pub(super) const DISABLED: &str = ".disabled";
 const BATCH: usize = 500;
 
 /// A jar in `mods`, or a zipped pack.
-struct Jar {
-    name: String,
-    enabled: bool,
-    sha1: String,
+pub(super) struct Jar {
+    pub name: String,
+    pub enabled: bool,
+    pub sha1: String,
 }
 
 /// What the game has to fit.
 #[derive(Clone)]
 pub(crate) struct Target {
-    kind: UpgradeKind,
-    game_version: String,
+    pub(super) kind: UpgradeKind,
+    pub(super) game_version: String,
     /// One of these is enough.
-    loaders: Vec<String>,
+    pub(super) loaders: Vec<String>,
     /// The loader of the instance, for mods. Its builds are preferred.
     loader: Option<&'static str>,
-    channels: &'static [VersionType],
+    pub(super) channels: &'static [VersionType],
     /// Projects that servers do not support are refused.
     server_only: bool,
 }
 
 /// What is planned for: the folder, the name the plan carries and what fits there.
+#[derive(Clone)]
 pub(crate) struct Site {
-    name: String,
-    dir: PathBuf,
-    target: Target,
+    pub(super) name: String,
+    pub(super) dir: PathBuf,
+    pub(super) target: Target,
     /// The directory of the server; `None` for an instance.
     server: Option<PathBuf>,
+    #[cfg(feature = "curseforge")]
+    curseforge: Option<Asker>,
 }
 
 #[cfg(feature = "server")]
@@ -74,6 +79,8 @@ impl Site {
                 channels: channels(channel),
                 server_only: true,
             },
+            #[cfg(feature = "curseforge")]
+            curseforge: None,
         })
     }
 }
@@ -172,7 +179,7 @@ impl Target {
     }
 }
 
-fn is_kind(name: &str, kind: UpgradeKind) -> bool {
+pub(super) fn is_kind(name: &str, kind: UpgradeKind) -> bool {
     Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
@@ -187,7 +194,7 @@ fn is_kind(name: &str, kind: UpgradeKind) -> bool {
 fn download_of(version: &Version, kind: UpgradeKind) -> Option<(String, Download)> {
     let file = version.primary_file()?;
     let sha1 = file.hashes.sha1.as_ref()?.to_ascii_lowercase();
-    let sha512 = file.hashes.sha512.clone()?;
+    let sha512 = Some(file.hashes.sha512.clone()?);
     let name = &file.filename;
     (crate::core::safe_name(name)
         && !name.starts_with('.')
@@ -201,6 +208,7 @@ fn download_of(version: &Version, kind: UpgradeKind) -> Option<(String, Download
                 sha1,
                 sha512,
                 size: file.size,
+                here: None,
             },
         )
     })
@@ -216,7 +224,10 @@ pub(super) fn folder(instance: &Path, kind: UpgradeKind) -> Result<PathBuf, Upgr
 
 /// The files of a folder, enabled ones first; links and unpacked packs are
 /// reported apart.
-fn jars(dir: &Path, kind: UpgradeKind) -> Result<(Vec<Jar>, Vec<SkippedMod>), UpgradeError> {
+pub(super) fn jars(
+    dir: &Path,
+    kind: UpgradeKind,
+) -> Result<(Vec<Jar>, Vec<SkippedMod>), UpgradeError> {
     let (mut jars, mut skipped) = (Vec::new(), Vec::new());
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -290,12 +301,12 @@ fn selection(
 }
 
 /// Lowercased, since some file systems ignore case.
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     name.to_lowercase()
 }
 
 /// Drops upgrades whose new name belongs to a file that stays.
-fn drop_collisions(
+pub(super) fn drop_collisions(
     dir: &Path,
     upgrades: &mut Vec<(ModUpgrade, Version)>,
     skipped: &mut Vec<SkippedMod>,
@@ -330,15 +341,15 @@ fn drop_collisions(
 }
 
 /// A mod as it will be after the upgrade.
-struct Final {
-    file: String,
-    enabled: bool,
-    changed: bool,
-    version: Version,
+pub(super) struct Final {
+    pub file: String,
+    pub enabled: bool,
+    pub changed: bool,
+    pub version: Version,
 }
 
 /// The known mods as they are after the upgrades.
-fn finals(
+pub(super) fn finals(
     jars: &[Jar],
     current: &HashMap<String, Version>,
     upgrades: &[(ModUpgrade, Version)],
@@ -359,7 +370,7 @@ fn finals(
     jars.iter().filter_map(after).collect()
 }
 
-fn incompatibilities(target: &Target, mods: &[Final]) -> Vec<Problem> {
+pub(super) fn incompatibilities(target: &Target, mods: &[Final]) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut seen = HashSet::new();
     for (i, a) in mods.iter().enumerate().filter(|(_, m)| m.enabled) {
@@ -543,6 +554,7 @@ async fn add_dependencies(
                     project_id: project,
                     version: version.version_number.clone(),
                     needed_by: file.clone(),
+                    source: ModSource::Modrinth,
                     download,
                 });
                 let new = Final {
@@ -633,7 +645,12 @@ impl Instances {
         name: &str,
         options: &UpgradeOptions,
     ) -> Result<UpgradePlan, UpgradeError> {
-        let site = self.site(name, options.kind, options.channel)?;
+        #[cfg_attr(not(feature = "curseforge"), allow(unused_mut))]
+        let mut site = self.site(name, options.kind, options.channel)?;
+        #[cfg(feature = "curseforge")]
+        if let Some(client) = &options.curseforge {
+            site.curseforge = Some(Asker::new(client, options.downloads.as_deref()));
+        }
         upgrade_plan(site, &options.files).await
     }
 
@@ -673,7 +690,7 @@ impl Instances {
             .collect())
     }
 
-    fn site(
+    pub(super) fn site(
         &self,
         name: &str,
         kind: UpgradeKind,
@@ -685,6 +702,8 @@ impl Instances {
             name: instance.name,
             target,
             server: None,
+            #[cfg(feature = "curseforge")]
+            curseforge: None,
         })
     }
 }
@@ -693,11 +712,31 @@ pub(crate) async fn upgrade_plan(
     site: Site,
     files: &[String],
 ) -> Result<UpgradePlan, UpgradeError> {
+    #[cfg(feature = "curseforge")]
+    if site.curseforge.is_some() {
+        let mut without = site.clone();
+        without.curseforge = None;
+        return match plan_of(site, files).await {
+            // It is an addition: Modrinth has to work without it
+            Err(UpgradeError::CurseForge(e)) => {
+                let mut plan = plan_of(without, files).await?;
+                plan.curseforge_error = Some(e.to_string());
+                Ok(plan)
+            }
+            plan => plan,
+        };
+    }
+    plan_of(site, files).await
+}
+
+async fn plan_of(site: Site, files: &[String]) -> Result<UpgradePlan, UpgradeError> {
     let Site {
         name,
         dir,
         mut target,
         server,
+        #[cfg(feature = "curseforge")]
+        curseforge,
     } = site;
     let kind = target.kind;
     let (jars, mut skipped) = jars(&dir, kind)?;
@@ -838,12 +877,28 @@ pub(crate) async fn upgrade_plan(
                 project_id: old.project_id.clone(),
                 from_version: old.version_number.clone(),
                 to_version: new.version_number.clone(),
+                source: ModSource::Modrinth,
                 old_sha1: jar.sha1.clone(),
                 download,
             },
             new,
         ));
     }
+
+    #[cfg(feature = "curseforge")]
+    let mut asked = match &curseforge {
+        Some(asker) => {
+            let mut asked = asker.ask(&dir, &target, &jars, &current).await?;
+            unknown.retain(|name| !asked.is_known(name));
+            let news = asked.upgrades(&jars, &selected).await?;
+            upgrades.extend(news.upgrades);
+            up_to_date.extend(news.up_to_date);
+            skipped.extend(news.skipped);
+            asked.add_versions(&mut current);
+            Some(asked)
+        }
+        None => None,
+    };
 
     let mut taken = drop_collisions(&dir, &mut upgrades, &mut skipped)?;
     let (mut added, mut other_loaders, mut problems) = (Vec::new(), Vec::new(), Vec::new());
@@ -858,15 +913,19 @@ pub(crate) async fn upgrade_plan(
             &mut problems,
         )
         .await?;
+        #[cfg(feature = "curseforge")]
+        if let Some(asked) = &mut asked {
+            let needed = asked
+                .dependencies(&jars, &mut mods, &mut taken, &mut problems)
+                .await?;
+            other_loaders.extend(needed.other_loaders);
+            added.extend(needed.added);
+        }
         problems.extend(incompatibilities(&target, &mods));
     }
 
-    Ok(UpgradePlan {
-        server,
-        kind,
-        instance: name,
-        game_version: target.game_version,
-        loader: target.loaders.join(", "),
+    #[cfg_attr(not(feature = "curseforge"), allow(unused_mut))]
+    let mut plan = UpgradePlan {
         upgrades: upgrades.into_iter().map(|(u, _)| u).collect(),
         added,
         unknown,
@@ -874,7 +933,15 @@ pub(crate) async fn upgrade_plan(
         skipped,
         other_loaders,
         problems,
-    })
+        ..UpgradePlan::new(name, server, &target)
+    };
+    #[cfg(feature = "curseforge")]
+    if let (Some(asker), Some(asked)) = (curseforge, asked) {
+        plan.asked_curseforge = true;
+        plan.blocked = asked.blocked;
+        plan.curseforge = Some(asker.client);
+    }
+    Ok(plan)
 }
 
 impl Instances {
@@ -935,6 +1002,31 @@ impl Instances {
     }
 }
 
+impl UpgradePlan {
+    pub(super) fn new(instance: String, server: Option<PathBuf>, target: &Target) -> Self {
+        Self {
+            server,
+            kind: target.kind,
+            instance,
+            game_version: target.game_version.clone(),
+            loader: target.loaders.join(", "),
+            upgrades: Vec::new(),
+            added: Vec::new(),
+            unknown: Vec::new(),
+            up_to_date: Vec::new(),
+            skipped: Vec::new(),
+            other_loaders: Vec::new(),
+            problems: Vec::new(),
+            #[cfg(feature = "curseforge")]
+            blocked: Vec::new(),
+            asked_curseforge: false,
+            curseforge_error: None,
+            #[cfg(feature = "curseforge")]
+            curseforge: None,
+        }
+    }
+}
+
 /// `wanted` are project IDs, each with the version if one is chosen.
 pub(crate) async fn install_plan(
     site: Site,
@@ -945,6 +1037,7 @@ pub(crate) async fn install_plan(
         dir,
         target,
         server,
+        ..
     } = site;
     let kind = target.kind;
     let (jars, _) = jars(&dir, kind)?;
@@ -959,24 +1052,9 @@ pub(crate) async fn install_plan(
         current.extend(versions_from_hashes(batch).await?);
     }
 
-    let mut plan = UpgradePlan {
-        server,
-        kind,
-        instance: name,
-        game_version: target.game_version.clone(),
-        loader: target.loaders.join(", "),
-        upgrades: Vec::new(),
-        added: Vec::new(),
-        unknown: jars
-            .iter()
-            .filter(|jar| !current.contains_key(&jar.sha1))
-            .map(|jar| jar.name.clone())
-            .collect(),
-        up_to_date: Vec::new(),
-        skipped: Vec::new(),
-        other_loaders: Vec::new(),
-        problems: Vec::new(),
-    };
+    let mut plan = UpgradePlan::new(name, server, &target);
+    let unknown = jars.iter().filter(|jar| !current.contains_key(&jar.sha1));
+    plan.unknown = unknown.map(|jar| jar.name.clone()).collect();
     let several = wanted.len() > 1;
     let mut upgrades = Vec::new();
     let mut new = Vec::new();
@@ -1041,6 +1119,7 @@ pub(crate) async fn install_plan(
                 project_id,
                 version: version.version_number.clone(),
                 needed_by: String::new(),
+                source: ModSource::Modrinth,
                 download,
             };
             new.push((add, version));
@@ -1055,6 +1134,7 @@ pub(crate) async fn install_plan(
                 from_version: current[&jar.sha1].version_number.clone(),
                 project_id,
                 to_version: version.version_number.clone(),
+                source: ModSource::Modrinth,
                 old_sha1: jar.sha1.clone(),
                 download,
             },

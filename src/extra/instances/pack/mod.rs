@@ -23,6 +23,8 @@ pub use record::FileId;
 pub(super) use record::{Awaited, PackFile, Place};
 
 use super::{InstanceError, Instances};
+#[cfg(feature = "curseforge")]
+use crate::extra::curseforge::Print;
 
 fn write(
     archive: &std::path::Path,
@@ -56,20 +58,24 @@ pub(super) fn write_curseforge_record(
     archive: &std::path::Path,
     resolved: super::curseforge::Resolved,
     dir: &std::path::Path,
+    loader: Option<super::Loader>,
 ) -> Result<(), InstanceError> {
     write(archive, dir, |record| {
         record.files = resolved.files;
         let blocked = resolved.blocked.into_iter();
         record.awaited = blocked.filter_map(|(_, f)| Awaited::of(&f)).collect();
+        record.note_mods(dir, loader);
         record.forget_places();
     })
 }
 
 #[cfg(feature = "curseforge")]
-pub(super) fn installed_print(name: &str, dir: &std::path::Path) -> Result<u32, PackError> {
+pub(super) fn installed_print(name: &str, dir: &std::path::Path) -> Result<Print, PackError> {
     let (record, _) = record::Record::read(name, dir)?;
-    let missing = || PackError::NotOnCurseForge(name.to_string());
-    record.fingerprint.ok_or_else(missing)
+    match record.fingerprint {
+        Some(print) => Ok(Print::new(print, &record.sha1)),
+        None => Err(PackError::NotOnCurseForge(name.to_string())),
+    }
 }
 
 impl Instances {

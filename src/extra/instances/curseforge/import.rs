@@ -8,7 +8,7 @@ use crate::extra::curseforge::{BlockedFile, CurseForge, copy_checked};
 use crate::extra::instances::mrpack::{discard_settings, pack_name, pack_settings};
 use crate::extra::instances::pack::{Awaited, Place, write_curseforge_record};
 use crate::extra::instances::preview::{ImportPreview, PreviewFile};
-use crate::extra::instances::store::{Instances, PackInfo, write_config};
+use crate::extra::instances::store::{Instances, PackInfo, one_loader, write_config};
 use crate::extra::instances::{Instance, InstanceError, Skipped};
 use crate::extra::modrinth::{install_pack, with_slashes};
 
@@ -24,13 +24,8 @@ pub struct CurseForgeImport {
 }
 
 fn left_out(resolved: &mut Resolved) -> Vec<Skipped> {
-    let gone = |one: Awaited| {
-        let (project, file) = (one.id.project, one.id.file);
-        Skipped::Gone { project, file }
-    };
-    let gone = std::mem::take(&mut resolved.gone).into_iter().map(gone);
     let mut all = std::mem::take(&mut resolved.left_out);
-    all.extend(gone);
+    all.extend(resolved.gone.iter().map(Awaited::gone));
     all
 }
 
@@ -127,7 +122,8 @@ impl Instances {
             .iter()
             .map(|(file, _)| file.clone())
             .collect();
-        write_curseforge_record(archive, resolved, staging.path())?;
+        let loader = one_loader(&config)?.map(|(loader, _)| loader);
+        write_curseforge_record(archive, resolved, staging.path(), loader)?;
         write_config(staging.path(), &config, Some(&info))?;
         staging.commit()?;
         Ok(CurseForgeImport {

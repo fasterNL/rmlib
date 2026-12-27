@@ -22,6 +22,8 @@ pub use downloads::{downloads_dir, find_downloaded};
 pub use dto::*;
 pub use error::CurseForgeError;
 pub use files::FileFilters;
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub(crate) use fingerprint::Print;
 pub use fingerprint::{fingerprint, fingerprint_file};
 #[cfg(all(feature = "modrinth", feature = "instances"))]
 pub(crate) use install::copy_checked;

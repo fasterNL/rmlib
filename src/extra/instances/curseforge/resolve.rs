@@ -119,6 +119,7 @@ pub(in crate::extra::instances) async fn resolve(
                 optional: !one.required,
             },
             curseforge: Some(one.id),
+            mods: Vec::new(),
             place: match address {
                 Some(_) => Place::Address,
                 None => Place::BrowserOnly,

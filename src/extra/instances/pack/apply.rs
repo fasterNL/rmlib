@@ -279,9 +279,15 @@ impl Instances {
             follow.settings()?;
             swap(dir, plan, &staged, &on_event)?;
             follow.lock(dir, plan)?;
-            if plan.record.is_some() {
+            if let Some(record) = &plan.record {
                 // They may have changed during the download
                 write_settings(&self.get(&plan.instance)?, plan)?;
+                let mut noted = record.clone();
+                let instance = self.get(&plan.instance)?;
+                noted.note_mods(dir, instance.loader().map(|(l, _)| l));
+                if noted != *record {
+                    noted.write(dir)?;
+                }
             }
             Ok(())
         });

@@ -10,10 +10,14 @@ use super::dto::{
     PackUpdateOptions, ReplacedFile, ReplacedReason, Source,
 };
 use super::error::PackError;
-use super::record::{Archive, Item, PackFile, Place, Record};
+#[cfg(feature = "curseforge")]
+use super::record::curseforge_project;
+use super::record::{Archive, Item, PackFile, Place, Record, is_curseforge, mod_ids};
+#[cfg(feature = "curseforge")]
+use crate::extra::curseforge::CurseForge;
 use crate::extra::instances::mrpack::pack_settings;
 use crate::extra::instances::snapshot::ignores_case;
-use crate::extra::instances::{Instance, InstanceError, Instances, PackInfo};
+use crate::extra::instances::{Instance, InstanceError, Instances, Loader, PackInfo};
 use crate::extra::modrinth::hash::sha1_file;
 use crate::extra::modrinth::skip_files;
 use crate::extra::modrinth::version::versions_from_hashes;
@@ -21,8 +25,6 @@ use crate::extra::profiles::InstanceConfig;
 
 #[cfg(not(feature = "curseforge"))]
 type CurseForge = std::convert::Infallible;
-#[cfg(feature = "curseforge")]
-use crate::extra::curseforge::CurseForge;
 
 const DISABLED: &str = ".disabled";
 pub(super) const LOOKUP_BATCH: usize = 500;
@@ -145,32 +147,37 @@ async fn curseforge_projects(
     dir: &Path,
     unknown: &BTreeMap<String, Found>,
 ) -> Result<HashMap<String, String>, PackError> {
-    let mut prints = HashMap::new();
+    let mut prints = Vec::new();
     for (sha1, found) in unknown {
         let path = dir.join(&found.path);
-        let print = crate::extra::curseforge::fingerprint_file(&path);
-        prints.insert(u64::from(print.map_err(PackError::io(&path))?), sha1);
+        let print = crate::extra::curseforge::Print::of(&path, sha1);
+        prints.push(print.map_err(PackError::io(&path))?);
     }
-    let asked: Vec<u32> = prints.keys().map(|print| *print as u32).collect();
-    let matches = client.files_by_fingerprints(&asked).await?;
-    let known = matches.iter().filter_map(|found| {
-        let sha1 = prints.get(&found.file.file_fingerprint)?;
-        Some((
-            sha1.to_string(),
-            super::record::curseforge_project(found.id),
-        ))
-    });
-    Ok(known.collect())
+    let known = client.identify(&prints).await?.into_iter();
+    Ok(known
+        .map(|(sha1, found)| (sha1, curseforge_project(found.id)))
+        .collect())
 }
 
-/// Mods that are not where the packs have them, by their project. Modrinth, or CurseForge
-/// for a pack of it, is asked only about files that are in none of the packs.
+/// The project of the pack whose mods are in the file at `path` too, by their ids.
+fn same_mod(path: &Path, items: &[Item<'_>], loader: Option<Loader>) -> Option<String> {
+    let known = |file: &&PackFile| !file.mods.is_empty();
+    let mut known = items.iter().filter_map(|i| i.file).filter(known).peekable();
+    known.peek()?;
+    let ids = mod_ids(path, loader);
+    let is_in = |file: &&PackFile| file.mods.iter().all(|id| ids.contains(id));
+    known.find(is_in)?.project()
+}
+
+/// Mods that are not where the packs have them, by their project. Modrinth or CurseForge is
+/// asked only about files that are in none of the packs.
 #[cfg_attr(not(feature = "curseforge"), allow(unused_variables))]
 async fn own_mods(
     files: &mut Files<'_>,
     items: &[Item<'_>],
     wanted: &HashSet<String>,
     curseforge: Option<&CurseForge>,
+    loader: Option<Loader>,
 ) -> Result<HashMap<String, Vec<Found>>, PackError> {
     let mods = files.dir.join("mods");
     let mut own: HashMap<String, Vec<Found>> = HashMap::new();
@@ -217,8 +224,10 @@ async fn own_mods(
         projects.extend(curseforge_projects(client, files.dir, &unknown).await?);
     }
     for (sha1, found) in unknown {
-        if let Some(project) = projects.get(&sha1).filter(|p| wanted.contains(*p)) {
-            own.entry(project.clone()).or_default().push(found);
+        let known = projects.remove(&sha1).filter(|p| wanted.contains(p));
+        let known = known.or_else(|| same_mod(&files.dir.join(&found.path), items, loader));
+        if let Some(project) = known {
+            own.entry(project).or_default().push(found);
         }
     }
     Ok(own)
@@ -247,10 +256,6 @@ pub(super) struct Arrived {
     pub path: String,
     /// What the pack had there instead.
     pub before: Option<PackFile>,
-}
-
-fn is_curseforge(project: &str) -> bool {
-    project.starts_with("cf:")
 }
 
 /// The files of a pack of CurseForge that are missing, or named and changed.
@@ -604,7 +609,8 @@ impl Instances {
         }
         let all: Vec<Item<'_>> = before.values().chain(after.values()).copied().collect();
         let projects = after.values().filter_map(Item::project).collect();
-        let mut own = own_mods(&mut files, &all, &projects, plan.client()).await?;
+        let (client, loader) = (plan.client(), instance.loader().map(|(l, _)| l));
+        let mut own = own_mods(&mut files, &all, &projects, client, loader).await?;
         let (pairs, gone) = pair(&files, &before, &after);
         for (path, item) in &after {
             let old = pairs.get(*path);
@@ -664,11 +670,12 @@ impl Instances {
             }
             plan.archive = Some(std::path::absolute(archive).map_err(PackError::io(archive))?);
         }
-        let awaited = record.awaited.len();
+        let (awaited, loader) = (record.awaited.len(), instance.loader().map(|(l, _)| l));
         #[cfg(feature = "curseforge")]
         let (arrived, blocked) = {
             let missing = to_ask_for(&mut files, &record, &options.files)?;
-            fill_repair(&mut plan, &instance.dir, &mut record, &missing, options).await?
+            let dir = &instance.dir;
+            fill_repair(&mut plan, dir, &mut record, &missing, options, loader).await?
         };
         #[cfg(not(feature = "curseforge"))]
         let arrived: Vec<Arrived> = Vec::new();
@@ -712,7 +719,7 @@ impl Instances {
             all.extend(file.before.as_ref().map(PackFile::item));
             projects.extend(items[file.path.as_str()].project());
         }
-        let mut own = own_mods(&mut files, &all, &projects, plan.client()).await?;
+        let mut own = own_mods(&mut files, &all, &projects, plan.client(), loader).await?;
         for (item, asked) in missing {
             let upgraded = item
                 .project()
