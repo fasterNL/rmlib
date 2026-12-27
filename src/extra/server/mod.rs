@@ -15,6 +15,7 @@ mod content;
 mod content_plan;
 mod control;
 mod core;
+mod custom;
 mod datapacks;
 mod diagnose;
 mod error;
@@ -38,6 +39,7 @@ pub use client::{ConsoleLines, ServerClient};
 #[cfg(feature = "modrinth")]
 pub use content_plan::ContentReport;
 pub use core::{CoreBuild, CoreChoice, ServerCore, core_builds, default_build};
+pub use custom::{FoundServer, guess_version};
 pub use datapacks::Datapack;
 pub use error::ServerError;
 pub use host::host;

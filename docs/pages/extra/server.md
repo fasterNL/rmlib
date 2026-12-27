@@ -1,6 +1,6 @@
 # extra::server
 
-Feature `server` (on by default; implies `instances` and `resman-worlds`). Runs Minecraft servers of one's own, each in a directory `<servers_path>/<name>`. A server is vanilla, or has a core: a loader for mods (Fabric, Quilt, NeoForge) or a server for plugins (Paper, Folia, Purpur). The multiplayer list of the game is [resman::servers](resman-servers.md).
+Feature `server` (on by default; implies `instances` and `resman-worlds`). Runs Minecraft servers of one's own, each in a directory `<servers_path>/<name>`. A server is vanilla, or has a core: a loader for mods (Fabric, Quilt, NeoForge) or a server for plugins (Paper, Folia, Purpur), or runs a [jar of your own](#a-jar-of-your-own). The multiplayer list of the game is [resman::servers](resman-servers.md).
 
 ```rust
 use rmlib::extra::server::{Properties, ServerConfig, Servers, host};
@@ -40,7 +40,7 @@ Nothing is printed. Everything but `install` and `host` blocks for a moment.
 
 | File | Content |
 |---|---|
-| `rml-server.json` | `ServerConfig`: `version_id`, `ram`, `java`, `jvm_args`, `auto_restart`, and the core: `core`, `core_version`. Unknown keys are kept |
+| `rml-server.json` | `ServerConfig`: `version_id`, `ram`, `java`, `jvm_args`, `auto_restart`, and the core: `core`, `core_version`, `jar`. Unknown keys are kept |
 | `server.properties`, `eula.txt`, the world | Those of Minecraft |
 | `server.jar` | The jar that starts the server: Mojang's for vanilla, Fabric and Quilt (which use it as the game jar), the core's for Paper, Folia and Purpur. Replaced by `install` or `change` if it is not the chosen one |
 | `mods/`, `plugins/` | The content of the core. Never touched by `change` |
@@ -49,13 +49,13 @@ Nothing is printed. Everything but `install` and `host` blocks for a moment.
 
 ## Cores
 
-`ServerCore` is `Vanilla` (the default), `Fabric`, `Quilt`, `NeoForge` for mods, and `Paper`, `Folia`, `Purpur` for plugins. `as_str()` and `parse()` (any case) give the stored name, `title()` the name to show, `content_dir()` the directory it loads from (`mods`, `plugins`, `None` for vanilla).
+`ServerCore` is `Vanilla` (the default), `Fabric`, `Quilt`, `NeoForge` for mods, `Paper`, `Folia`, `Purpur` for plugins, and `Custom` for [a jar of your own](#a-jar-of-your-own). `as_str()` and `parse()` (any case) give the stored name, `title()` the name to show, `content_dir()` the directory it loads from (`mods`, `plugins`, `None` for vanilla and custom).
 
 Files come from: Mojang for `server.jar` of vanilla and of Fabric and Quilt; PaperMC's Fill API for Paper and Folia; the Purpur API for Purpur; the Fabric and Quilt meta APIs and their Maven repositories; the Maven repository of NeoForge. Every download is hash-checked: SHA-1 and size for Mojang's files, SHA-256 or SHA-1 where the source gives one. Purpur gives only an MD5 for its jar, so that is all that is checked.
 
 | Item | Notes |
 |---|---|
-| `core_builds(core, version)` | `CoreBuild { id, stable }` of a core for a Minecraft version, newest first. Vanilla has none |
+| `core_builds(core, version)` | `CoreBuild { id, stable }` of a core for a Minecraft version, newest first. Vanilla and custom have none |
 | `default_build(&builds)` | The newest stable build, else the newest of all |
 | `CoreChoice { core, build }`, `CoreChoice::new(core, build)` | `build: None` is the newest stable build at install time. A chosen build is kept until another is asked for |
 | `create_with_core(name, &config, &properties, &choice)` | As `create`, with a core. Whether the core has the build is only found by `install`; ask `core_builds` before |
@@ -66,6 +66,21 @@ Settings: `core` is stored only for a core that is not vanilla; `core_version` o
 
 `install` never moves to a newer build by itself: an installed build stays while the settings name no build or the same one. If the core has no stable build for the version, the newest unstable one is used and `stable` is false. `ServerEvent::ChosenBuild { core, build, stable }` tells which build is going to be installed; `DownloadingLibraries`, `RunningInstaller` and `DownloadingServer` tell what else is going on.
 
+## A jar of your own
+
+`ServerCore::Custom` runs a server jar that the user brings: for versions before 1.2.5, of which Mojang offers no server file, and for cores that rmlib does not know. The jar stays in the directory of the server under its own name. rmlib never downloads, replaces, renames or deletes it, and the user may replace it at any time. It has to be one that `java -jar` starts.
+
+| Item | Notes |
+|---|---|
+| `Servers::create_custom(name, &config, &properties, jar)` | A new server with a copy of the jar at this path |
+| `Servers::found()` | `FoundServer { name, dir, jars, version }`: directories in `servers_path` that hold a jar but no `rml-server.json` |
+| `Servers::adopt(name, &config, jar)` | Makes a server of such a directory. Adds `rml-server.json`, and `server.properties` if there is none; changes nothing else |
+| `guess_version(jar)` | The Minecraft version from the `version.json` in the jar or from its name, `None` if neither tells. `found` also looks at the name of the directory: `beta 1.7.3` is `b1.7.3` |
+| `CoreChoice::custom(jar)` | The choice, with `jar` the file name |
+| `ServerChange::jar` | Another jar in the directory, also to turn a server into a custom one |
+
+`version_id` is still needed: it decides on Java and on the protection against [Log4Shell](#log4shell). `install` checks that the jar is there and is a zip, and installs Java. Mods and plugins of a custom server are not managed here (`NoContent`); what the jar loads by itself works. Changing to another core is refused while there is a `server.jar`, as it would be replaced.
+
 ## Servers
 
 | Item | Notes |
@@ -74,7 +89,7 @@ Settings: `core` is stored only for a core that is not vanilla; `core_version` o
 | `create(name, &config, &properties)` | Vanilla. Names follow the rules of instances. Installs nothing |
 | `save(&server)` | Checks and stores the settings. A running server uses them from its next start |
 | `delete(name)` | With its worlds. A running server is refused |
-| `install(name, on_event)` | Gets the files of the version and core, and Java as for instances. Each file is checked. Without `java` in the settings it is the one Mojang names for the version, installed if absent. Needs no network when all is there. `NoServerFile` for versions before 1.2.5 |
+| `install(name, on_event)` | Gets the files of the version and core, and Java as for instances. Each file is checked. Without `java` in the settings it is the one Mojang names for the version, installed if absent. Needs no network when all is there. `NoServerFile` for versions before 1.2.5, unless the core is `Custom` |
 | `check_start(name)` | Whether it could start now: not running, EULA accepted, world not open elsewhere, port free |
 | `status(name)` | `ServerStatus`, also of a stopped server. Its `core` and `build` (installed build, `None` for vanilla or before install) |
 | `connect(name)` | A `ServerClient`, or `NotRunning` / `Orphaned` |
@@ -116,6 +131,7 @@ Paper, Folia and Purpur keep the Nether and End beside the world, in `<world>_ne
 | `core` | The core; `None` keeps the current one |
 | `build` | The build; `None` is the newest stable one, also if the server has an older build |
 | `allow_downgrade` | Without it an older Minecraft version is `ServerError::Downgrade`. Going by the release times of Mojang (`is_downgrade`) |
+| `jar` | The jar of a custom server, see [a jar of your own](#a-jar-of-your-own) |
 | `java` | Another Java to make the change with, stored if it succeeds; `Some(None)` is the one the version needs |
 
 An empty `ServerChange` updates the server: with nothing to change but a newer build, this is how to update a core.
@@ -236,7 +252,7 @@ A copy is recorded by its SHA-1 in `rml-server.json` (`icon_sha1`), so only a fi
 
 Log4j in old servers has a hole that players can use through the chat (Log4Shell). Every start gets `-Dlog4j2.formatMsgNoLookups=true`, which closes it for 1.17 and 1.18.
 
-Servers of 1.7 to 1.16.5 get the [log configuration of Mojang](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition), which `install` downloads and checks and `host` starts them with. Paper, Folia and Purpur builds from 2021-12-15 on (for 1.8 or newer) have a fixed Log4j; those use their own configuration instead of Mojang's. Paper's only build for 1.7.10 is not fixed, so it gets Mojang's.
+Servers of 1.7 to 1.16.5, custom ones too, get the [log configuration of Mojang](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition), which `install` downloads and checks and `host` starts them with. Paper, Folia and Purpur builds from 2021-12-15 on (for 1.8 or newer) have a fixed Log4j; those use their own configuration instead of Mojang's. Paper's only build for 1.7.10 is not fixed, so it gets Mojang's.
 
 ## Why a server crashed
 
