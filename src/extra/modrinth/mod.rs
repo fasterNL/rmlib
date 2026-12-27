@@ -30,6 +30,8 @@ pub use install::{
 };
 #[cfg(feature = "instances")]
 pub(crate) use install::{Pack, PackJob, PackSide, download_pack, skip_files, with_slashes};
+#[cfg(all(feature = "instances", feature = "curseforge"))]
+pub(crate) use install::{install_pack, open_pack, safe_path};
 pub use loaders::{compatible_loaders, fallback_loaders, prefer_loader, replaces};
 pub use search::{SearchOptions, search};
 pub use update::latest_versions_from_hashes;

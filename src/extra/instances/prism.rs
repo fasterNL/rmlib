@@ -65,6 +65,14 @@ pub enum Skipped {
     OwnSettings,
     /// A file of a modpack that is not for the client.
     ServerOnly(String),
+    /// A file of a modpack that CurseForge does not have any more.
+    Gone { project: u32, file: u32 },
+    /// A file of a modpack that has no place in an instance, such as a world.
+    UnknownKind(String),
+    /// Another file of the modpack has its name.
+    SameName(String),
+    /// A file of a modpack that cannot be checked: CurseForge gives no SHA-1 of it.
+    NoHash(String),
 }
 
 impl fmt::Display for Skipped {
@@ -83,6 +91,17 @@ impl fmt::Display for Skipped {
             ),
             Skipped::OwnSettings => f.write_str("the rml.json of the source"),
             Skipped::ServerOnly(path) => write!(f, "server-only file {path:?}"),
+            Skipped::Gone { project, file } => {
+                write!(
+                    f,
+                    "file {file} of project {project}, not on CurseForge any more"
+                )
+            }
+            Skipped::UnknownKind(name) => write!(f, "{name:?}, which is neither a mod nor a pack"),
+            Skipped::SameName(name) => {
+                write!(f, "{name:?}, another file of the modpack has its name")
+            }
+            Skipped::NoHash(name) => write!(f, "{name:?}, which has no SHA-1 to check it"),
         }
     }
 }

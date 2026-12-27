@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use super::blocked::BlockedFile;
 use super::client::CurseForge;
-use super::downloads::find_downloaded;
 use super::dto::{
     InstallParams, InstallResult, InstalledFile, Project, ProjectClass, ProjectFile, SkipReason,
     SkippedDependency,
@@ -192,16 +191,18 @@ impl CurseForge {
             (Some(url), _) => {
                 let (temp, bytes) = self.fetch(url, dir, &wanted.sha1).await?;
                 installed.bytes = bytes;
-                temp
+                Some(temp)
             }
             (None, Some(downloads)) => {
-                let found = find_downloaded(downloads, std::slice::from_ref(&wanted))?;
-                match found.into_iter().next().flatten() {
-                    Some(path) => copy_checked(&path, dir, &wanted.sha1)?,
-                    None => return Ok(result.blocked.push(wanted)),
-                }
+                let found = wanted.find_in(downloads)?;
+                let copied = found.map(|path| copy_checked(&path, dir, &wanted.sha1));
+                copied.transpose()?
             }
-            (None, None) => return Ok(result.blocked.push(wanted)),
+            (None, None) => None,
+        };
+        let Some(temp) = temp else {
+            result.blocked.push(wanted);
+            return Ok(());
         };
         if params.overwrite {
             temp.persist(&installed.path).map_err(|e| e.error)?;

@@ -147,7 +147,8 @@ impl Data {
                 assert_eq!(query("gameId"), Some("432"));
                 let fits = |p: &&Value| {
                     query("slug").is_none_or(|slug| p["slug"] == slug)
-                        && query("classId").is_none_or(|class| p["classId"].to_string() == class)
+                        && query("classId")
+                            .is_none_or(|class| p["classId"].as_u64() == class.parse().ok())
                         && query("searchFilter").is_none_or(|text| {
                             let name = p["name"].as_str().unwrap().to_lowercase();
                             name.contains(&text.to_lowercase())

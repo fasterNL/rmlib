@@ -1,10 +1,13 @@
+use std::path::{Path, PathBuf};
+
 use serde::Serialize;
 
+use super::downloads::find_downloaded;
 use super::dto::{Project, ProjectFile};
 use super::error::CurseForgeError;
 
 /// A file whose author lets only a browser download it. The player gets it from `page`,
-/// and [`find_downloaded`](super::find_downloaded) finds it by its hash.
+/// and [`find_downloaded`] finds it by its hash.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct BlockedFile {
@@ -28,6 +31,11 @@ impl BlockedFile {
             sha1: checked_sha1(file)?,
             size: file.file_length,
         })
+    }
+
+    pub(crate) fn find_in(&self, dir: &Path) -> std::io::Result<Option<PathBuf>> {
+        let found = find_downloaded(dir, std::slice::from_ref(self))?;
+        Ok(found.into_iter().next().flatten())
     }
 }
 

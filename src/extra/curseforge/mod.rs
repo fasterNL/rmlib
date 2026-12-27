@@ -15,10 +15,14 @@ mod projects;
 mod search;
 
 pub use blocked::BlockedFile;
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub(crate) use blocked::checked_sha1;
 pub use client::{API_BASE, CurseForge};
 pub use downloads::{downloads_dir, find_downloaded};
 pub use dto::*;
 pub use error::CurseForgeError;
 pub use files::FileFilters;
 pub use fingerprint::{fingerprint, fingerprint_file};
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub(crate) use install::copy_checked;
 pub use search::{MAX_PAGE_SIZE, MAX_RESULTS, SearchOptions};
