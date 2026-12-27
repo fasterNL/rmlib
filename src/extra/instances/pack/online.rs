@@ -12,7 +12,7 @@ use crate::extra::modrinth::client::get_json;
 use crate::extra::modrinth::project::get_project;
 use crate::extra::modrinth::version::{get_project_versions, versions_from_hashes};
 use crate::extra::modrinth::{
-    ModrinthError, Version, VersionFilters, VersionType, download_to_sha512,
+    ModrinthError, Project, Version, VersionFilters, VersionType, download_to_sha512,
     latest_versions_from_hashes,
 };
 
@@ -280,6 +280,14 @@ impl Instances {
         found
             .remove(name)
             .ok_or_else(|| PackError::NotOnModrinth(name.to_string()))
+    }
+
+    /// The project of its modpack on Modrinth, found by the hash of the `.mrpack`.
+    pub async fn pack_project(&self, name: &str) -> Result<Project, PackError> {
+        let sha1 = self.installed_pack(name)?.sha1;
+        let version = versions_from_hashes(&[sha1.as_str()]).await?.remove(&sha1);
+        let version = version.ok_or_else(|| PackError::NotOnModrinth(name.to_string()))?;
+        Ok(get_project(&version.project_id).await?)
     }
 }
 

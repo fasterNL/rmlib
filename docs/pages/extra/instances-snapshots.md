@@ -135,6 +135,7 @@ if let Some(update) = &found.update {
 | `download_pack_version(version, dir)` | Downloads the `.mrpack` as `dir/pack.mrpack` and checks its SHA-512. Keep it until `apply_pack` is done. A pack for Forge is refused before the download |
 | `Instances::pack_update(name, channel)` | `PackUpdates` of one instance |
 | `Instances::pack_updates(names, channel)` | The same for many with a few requests, as a map by name. Instances without a list of files and packs that Modrinth does not know are left out |
+| `Instances::pack_project(name)` | The `Project` of the pack, for its page and icon |
 
 | `PackUpdates` field | Meaning |
 |---|---|
