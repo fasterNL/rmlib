@@ -349,6 +349,53 @@ fn links_are_not_followed() {
     assert!(tmp.join("saves/linked").is_symlink());
 }
 
+#[cfg(any(target_os = "linux", windows))]
+#[test]
+fn the_world_a_game_has_open_is_known() {
+    let tmp = TempDir::new("w_opened");
+    let worlds = Worlds::at(tmp.path());
+    assert_eq!(worlds.opened(), None);
+    for name in ["a", "Мир (1)", "z"] {
+        world(&tmp, name);
+    }
+    fs::create_dir_all(tmp.join("saves/no lock")).unwrap();
+    assert_eq!(worlds.opened(), None);
+    let open = |name: &str| {
+        let path = tmp.join(&format!("saves/{name}/session.lock"));
+        let file = File::options().write(true).open(path).unwrap();
+        lock_as_java(&file);
+        file
+    };
+    for name in ["Мир (1)", "a"] {
+        let game = open(name);
+        assert_eq!(worlds.opened().as_deref(), Some(name));
+        drop(game);
+        assert_eq!(worlds.opened(), None);
+    }
+    // Looking takes no lock that a game could run into
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| (0..200).for_each(|_| drop(worlds.opened())));
+        }
+        (0..500).for_each(|_| drop(open("a")));
+    });
+}
+
+#[cfg(windows)]
+fn lock_as_java(file: &File) {
+    file.try_lock().unwrap();
+}
+
+/// An OFD lock also conflicts within this process.
+#[cfg(target_os = "linux")]
+fn lock_as_java(file: &File) {
+    use std::os::fd::AsRawFd;
+    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    lock.l_type = libc::F_WRLCK as _;
+    let result = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &lock) };
+    assert_eq!(result, 0);
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_world_in_use_needs_force() {

@@ -224,6 +224,19 @@ impl Worlds {
         Ok(names)
     }
 
+    /// The world a running game has open, if its version locks worlds.
+    pub fn opened(&self) -> Option<String> {
+        let saves = self.saves();
+        let locked = |name: &String| saves.join(name).join("session.lock");
+        let mut names = directories(&saves).ok()?;
+        // A game writes the file when it opens the world
+        names.sort_by_cached_key(|name| {
+            let written = std::fs::metadata(locked(name)).and_then(|m| m.modified());
+            std::cmp::Reverse(written.ok())
+        });
+        names.into_iter().find(|name| in_use(&saves.join(name)))
+    }
+
     /// Names of the worlds that have a folder of backups.
     pub fn backed_up_names(&self) -> Result<Vec<String>, WorldError> {
         directories(&self.dir.join(BACKUPS))
