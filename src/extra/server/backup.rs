@@ -214,6 +214,29 @@ impl Host {
             .pause
             .try_lock()
             .map_err(|_| "a backup of this server is being made already")?;
+        self.backup_held(BackupReason::Manual, keep, wait).await
+    }
+
+    /// Waits for a backup that is being made. `None` if the server does not run then.
+    pub(super) async fn scheduled_backup(
+        &self,
+        keep: u32,
+        wait: Duration,
+    ) -> Result<Option<ServerBackup>, String> {
+        let _pause = self.pause.lock().await;
+        if self.lock().status.state != ServerState::Running {
+            return Ok(None);
+        }
+        let made = self.backup_held(BackupReason::Scheduled, Some(keep), wait);
+        made.await.map(Some)
+    }
+
+    async fn backup_held(
+        &self,
+        reason: BackupReason,
+        keep: Option<u32>,
+        wait: Duration,
+    ) -> Result<ServerBackup, String> {
         let (pid, cursor) = {
             let inner = self.lock();
             if inner.status.state != ServerState::Running {
@@ -240,7 +263,7 @@ impl Host {
             failed => failed,
         };
         let made = match saved {
-            Ok(()) => self.copy(keep, pid, until).await,
+            Ok(()) => self.copy(reason, keep, pid, until).await,
             Err(e) => Err(e),
         };
         // Whatever happened; a server that ended has nothing left to turn on
@@ -309,6 +332,7 @@ impl Host {
 
     async fn copy(
         &self,
+        reason: BackupReason,
         keep: Option<u32>,
         pid: Option<u32>,
         until: Instant,
@@ -319,7 +343,7 @@ impl Host {
             // Java holds the lock of the world, and saving is off
             let options = BackupOptions {
                 force: true,
-                ..Default::default()
+                reason,
             };
             match flush {
                 true => worlds.backup(&world, &options).map_err(|e| e.to_string()),
@@ -337,7 +361,9 @@ impl Host {
         let removed = match keep {
             Some(keep) => {
                 let (worlds, world) = &self.world;
-                let removed = worlds.rotate(world, keep, None);
+                // A scheduled one only removes its own
+                let own = Some(reason).filter(|reason| *reason == BackupReason::Scheduled);
+                let removed = worlds.rotate(world, keep, own);
                 removed.map_err(|e| e.to_string())?.len()
             }
             None => 0,

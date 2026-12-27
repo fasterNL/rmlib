@@ -107,6 +107,8 @@ It is `None` for vanilla, and if nothing tells.
 | `create(name, &config, &properties)` | Vanilla. Names follow the rules of instances. Installs nothing |
 | `save(&server)` | Checks and stores the settings. A running server uses them from its next start |
 | `delete(name)` | With its worlds. A running server is refused |
+| `rename(name, new_name)` | Of a stopped server |
+| `clone_server(name, new_name)` | Copies a stopped server with a free port of its own, without logs and backups. Refused if its world is a link: both would write into the same one |
 | `install(name, on_event)` | Gets the files of the version and core, and Java as for instances. Each file is checked. Without `java` in the settings it is the one Mojang names for the version, installed if absent. Needs no network when all is there. `NoServerFile` for versions before 1.2.5, unless the core is `Custom` |
 | `check_start(name)` | Whether it could start now: not running, EULA accepted, world not open elsewhere, port free |
 | `status(name)` | `ServerStatus`, also of a stopped server. Its `core` and `build` (installed build, `None` for vanilla or before install) |
@@ -131,9 +133,17 @@ It is `None` for vanilla, and if nothing tells.
 | `backups(name)`, `restore(name, id)` | `restore` needs a stopped server and backs up what it replaces |
 | `backup_before_start(name)` | Before a start, if `backup_before_start` is set and the world changed |
 
+With `backup_every_hours` (1 to 720) in the settings the background process backs up the world of the running server that often and keeps the last `backup_every_keep` of these backups, 5 without it. They have the reason `Scheduled`, and only they count and are removed. The time counts across restarts; the first is made soon after the setting is made, which needs no restart. A failure is written to the console and tried again an interval later. Folia is skipped with a note.
+
 The backups are those of [`resman-worlds`](resman-worlds.md), from `Worlds::server(dir)`. Of a running server the background process does the whole of it (`save-off`, `save-all flush`, plain `save-all` before 1.7.2, the copy, `save-on`), so that a client that goes away leaves nothing half done. Versions before 1.7.2 go on writing for some seconds after they say that the world is saved, so the copy begins only when the files have not changed for 2 seconds; this counts towards `wait`. While a stopped server is backed up, restored or changed it cannot be started, and others get `ServerError::Busy`.
 
 Paper, Folia and Purpur keep the Nether and End beside the world, in `<world>_nether` and `<world>_the_end`, up to Minecraft 1.21.11. Backups and restores include them. Other worlds (made by plugins, or in the `world-container` of `bukkit.yml`) are not backed up.
+
+## Worlds from elsewhere
+
+`import_world(name, source, allow_newer)` gives a stopped server the world in a folder or zip file, a backup too. The world it had is backed up first (`BackupReason::Import`). The Nether and End are put where the core looks for them. A world last played in a newer Minecraft version is refused (`NewerWorld`) unless `allow_newer`; `version_checked` of the result is false if nothing told.
+
+`create_from_instance(&instance, world, name, on_event)` makes a server to play a world of an instance on with others: its Minecraft version and loader, a copy of the world, the enabled mods, `config/` and a free port. Mods for clients only are left out, by their own metadata and by what Modrinth says of their hashes; `unchecked` lists those it could not be asked about. The EULA is not accepted and nothing is installed yet.
 
 ## Data packs
 
@@ -283,14 +293,16 @@ Reads `logs/rml-console.log`, `logs/latest.log`, the newest crash report and `hs
 ## Addresses for friends
 
 ```rust
+pub fn network_addresses() -> Vec<NetworkAddress>  // { adapter, address, vpn }
+impl Server { pub fn network_addresses(&self) -> Result<Vec<(NetworkAddress, SocketAddr)>, ServerError> }
 pub fn lan_addresses() -> Vec<Ipv4Addr>
 impl Server { pub fn lan_addresses(&self) -> Result<Vec<SocketAddr>, ServerError> }
 pub fn public_ip() -> Result<IpAddr, ServerError>
 ```
 
-`lan_addresses` gives the private IPv4 addresses of this computer without any network traffic: on Linux and macOS of every network that is up, without those of Docker and virtual machines; on Windows only the one of the default route. `Server::lan_addresses` adds the port and follows `server-ip`: nothing for a server that only this computer can join or that listens on a host name.
+`network_addresses` gives the IPv4 addresses of this computer in every network that is up, without any network traffic and without those of Docker and virtual machines: first the one of the default route, those of VPNs last. `adapter` is the name the system gives it, and `vpn` the program, such as `ZeroTier`, told by that name. `lan_addresses` has only the private ones, in the same order. Those of `Server` add the port and follows `server-ip`: nothing for a server that only this computer can join or that listens on a host name.
 
-`public_ip` asks `https://api.ipify.org`, which thereby learns the address: call it only when the user asks. It sends a plain request with the client name `http-client`, waits at most 5 seconds, accepts nothing but an IP address (`ServerError::PublicIp` otherwise) and blocks, so keep it off async threads. Neither function tests whether others can connect: a router usually needs a forwarded port.
+`public_ip` asks `https://api.ipify.org`, which thereby learns the address: call it only when the user asks. It sends a plain request with the client name `http-client`, waits at most 5 seconds, accepts nothing but an IP address (`ServerError::PublicIp` otherwise) and blocks, so keep it off async threads. None of these functions tests whether others can connect: a router usually needs a forwarded port.
 
 ## What waits for a restart
 

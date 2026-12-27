@@ -82,6 +82,11 @@ pub enum ServerError {
     #[cfg(feature = "modrinth")]
     Modrinth(ModrinthError),
     World(WorldError),
+    /// The world was last played in a newer Minecraft version than the server is of.
+    NewerWorld {
+        world: String,
+        server: String,
+    },
     /// The core has nothing for this Minecraft version, or not this `build`.
     NoCoreBuild {
         core: ServerCore,
@@ -184,6 +189,11 @@ impl fmt::Display for ServerError {
                 "Minecraft {to} is not newer than {from}: an older version may damage the world"
             ),
             ServerError::World(e) => write!(f, "{e}"),
+            ServerError::NewerWorld { world, server } => write!(
+                f,
+                "the world was played in Minecraft {world}, which is newer than {server}: \
+                 an older server may damage it"
+            ),
             ServerError::NoContent(name) => write!(
                 f,
                 "server '{name}' is vanilla, or nothing tells whether its own jar loads mods or \
