@@ -342,6 +342,12 @@ impl Staged {
 
 /// Removes the files of the core that was there before, unless somebody changed them.
 fn remove_unused(server: &Server, before: &Installed, now: &Installed) {
+    // The JAR of old Forge needs the files beside it
+    if let (Launch::File(jar), Some(own)) = (&before.launch, now.own_jar())
+        && jar.eq_ignore_ascii_case(own)
+    {
+        return;
+    }
     let used = now.all_files();
     for (file, hash) in before.all_files() {
         let path = server.dir.join(&file);
@@ -374,11 +380,32 @@ pub(super) fn keep_own_jar(server: &Server, core: ServerCore) -> Result<(), Serv
         || Installed::read(server).is_some_and(|known| known.core == ServerCore::Custom);
     let path = server.dir.join(JAR);
     if core != ServerCore::Custom && custom && path.symlink_metadata().is_ok() {
-        return Err(ServerError::InvalidSettings(format!(
-            "{} is yours and {} would replace it: rename it or move it away first",
-            path.display(),
-            core.title()
-        )));
+        return Err(would_replace(&path, core));
+    }
+    Ok(())
+}
+
+fn would_replace(path: &Path, core: ServerCore) -> ServerError {
+    ServerError::InvalidSettings(format!(
+        "{} is yours and {} would replace it: rename it or move it away first",
+        path.display(),
+        core.title()
+    ))
+}
+
+/// [`keep_own_jar`] for old Forge, whose JARs have other names.
+fn keep_other_jar(server: &Server, stage: &Stage, core: ServerCore) -> Result<(), ServerError> {
+    let known = Installed::read(server);
+    let known = known.as_ref().and_then(Installed::own_jar);
+    let chosen = server.core().ok().and_then(|choice| choice.jar);
+    for own in chosen.as_deref().into_iter().chain(known) {
+        let path = server.dir.join(own);
+        let new = stage.files.iter().find(|f| f.eq_ignore_ascii_case(own));
+        if let Some(new) = new.and_then(|file| sha1(&stage.path(file)))
+            && sha1(&path).is_some_and(|old| old != new)
+        {
+            return Err(would_replace(&path, core));
+        }
     }
     Ok(())
 }
@@ -449,7 +476,7 @@ pub(super) async fn prepare(
         launch: Launch::Jar,
         files: Vec::new(),
     };
-    // The installer of NeoForge needs it
+    // The installers of NeoForge and Forge need it
     if own.is_none() && core != ServerCore::Vanilla {
         install_java(shared, &installed, events).await?;
     }
@@ -478,6 +505,7 @@ pub(super) async fn prepare(
                 java: &java,
             };
             installed.launch = core::stage(&order, &mut stage, events).await?;
+            keep_other_jar(server, &stage, core)?;
         }
     }
     for file in &stage.files {
@@ -709,7 +737,10 @@ impl Server {
         }
         // A jar of the user's own may be any of these; vanilla does not know the flags
         if installed.core.is_bukkit()
-            || matches!(installed.core, ServerCore::NeoForge | ServerCore::Custom)
+            || matches!(
+                installed.core,
+                ServerCore::NeoForge | ServerCore::Forge | ServerCore::Custom
+            )
         {
             // Their console is for a terminal: here it would add its prompt and colors
             args.extend(["-Dterminal.jline=false", "-Dterminal.ansi=false"].map(str::to_string));
@@ -745,6 +776,10 @@ impl Server {
             Launch::ArgumentsIn(directory) => {
                 let file = format!("{directory}/{}", core::arguments_file());
                 last.push(format!("@{file}"));
+                needed.push(file);
+            }
+            Launch::File(file) => {
+                last.extend(["-jar".to_string(), file.clone()]);
                 needed.push(file);
             }
         }
