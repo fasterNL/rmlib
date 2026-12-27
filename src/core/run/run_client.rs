@@ -2,13 +2,17 @@ use std::io::Write;
 use std::process::ExitStatus;
 
 use crate::core::run::GameStream;
-use crate::core::run::game_handle::spawn_client_with;
+use crate::core::run::game_handle::{Output, spawn_client_to, spawn_client_with};
 use crate::core::run::launch_files::load_launch;
 use crate::core::run::log_config::prepare_log_config;
 use crate::core::run::{LaunchExtras, LaunchOptions, build_argv_with};
 use crate::core::terminal::sanitize;
 use std::path::Path;
+use std::time::Duration;
 use tokio::io::AsyncWriteExt;
+
+// A process started by the game can hold the output open after the game is gone
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) fn resolve_java_executable<'a>(custom: Option<&'a str>, fallback: &'a str) -> &'a str {
     match custom {
@@ -22,6 +26,7 @@ pub async fn run_client(opts: &LaunchOptions) -> Result<ExitStatus, String> {
 }
 
 /// [`run_client`] with [`LaunchExtras`].
+// Not `println!`: a closed terminal must not stop the launcher while the game runs
 pub async fn run_client_with(
     opts: &LaunchOptions,
     extras: &LaunchExtras,
@@ -29,17 +34,21 @@ pub async fn run_client_with(
     prepare_log_config(opts).await?;
     let argv = build_argv_with(opts, extras, false)?;
     print_launch_info(opts, java_of(&argv, extras));
-    println!(
+    let _ = writeln!(
+        std::io::stdout(),
         "{}: preparing launch sequence...",
         musutils::types::Status::Task.as_colored_str()
     );
-    let game = spawn_client_with(opts, extras, false).await?;
-    println!(
+    let game = spawn_client_to(opts, extras, Output::Printed).await?;
+    let _ = writeln!(
+        std::io::stdout(),
         "{}: instance started successfully! Press Ctrl+C to exit.",
         musutils::types::Status::Ok.as_colored_str()
     );
     let status = game.wait().await?;
-    println!(
+    let _ = tokio::time::timeout(DRAIN_TIMEOUT, game.next_line()).await;
+    let _ = writeln!(
+        std::io::stdout(),
         "{}: game exited with status: {}",
         musutils::types::Status::Ok.as_colored_str(),
         status

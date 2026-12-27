@@ -1,3 +1,4 @@
+use std::io::{IsTerminal, PipeReader, Write};
 use std::path::Path;
 use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use crate::core::run::build_command::build_argv_with;
 use crate::core::run::legacy_assets::prepare_resources;
 use crate::core::run::log_config::prepare_log_config;
 use crate::core::run::{LaunchExtras, LaunchOptions};
+use crate::core::terminal::print_output;
 
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -66,6 +68,19 @@ impl GameHandle {
     }
 }
 
+/// Where the output of the game goes.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Output {
+    /// To the stdout and stderr of the launcher, as it is.
+    Inherited,
+    /// To [`GameHandle::next_line`].
+    Captured,
+    /// To the stdout and stderr of the launcher, cleaned; [`GameHandle::next_line`] ends
+    /// when everything is printed. The console and stdin are shared as with `Inherited`:
+    /// the game gets Ctrl+C and can be answered.
+    Printed,
+}
+
 /// With `capture_output`, read lines from `next_line` to keep the bounded output
 /// channel drained. If it fills, reading pauses and applies backpressure to the child.
 /// Needs a running tokio runtime.
@@ -81,6 +96,22 @@ pub async fn spawn_client_with(
     opts: &LaunchOptions,
     extras: &LaunchExtras,
     capture_output: bool,
+) -> Result<GameHandle, String> {
+    spawn_client_to(opts, extras, output(capture_output)).await
+}
+
+fn output(capture: bool) -> Output {
+    if capture {
+        Output::Captured
+    } else {
+        Output::Inherited
+    }
+}
+
+pub(super) async fn spawn_client_to(
+    opts: &LaunchOptions,
+    extras: &LaunchExtras,
+    output: Output,
 ) -> Result<GameHandle, String> {
     prepare_log_config(opts).await?;
     // Prints nothing: the messages of the command builder are for `run_client`
@@ -101,14 +132,7 @@ pub async fn spawn_client_with(
     let keep_alive: Option<Box<dyn Send>> = None;
     prepare_resources(opts).await?;
     let wrapped = extras.wrapper.as_ref().is_some_and(|w| !w.is_empty());
-    spawn_argv_with_keepalive(
-        &argv,
-        &spawn_dir,
-        &extras.env,
-        wrapped,
-        capture_output,
-        keep_alive,
-    )
+    spawn_argv_with_keepalive(&argv, &spawn_dir, &extras.env, wrapped, output, keep_alive)
 }
 
 #[cfg(test)]
@@ -117,7 +141,7 @@ pub(crate) fn spawn_argv(
     dir: &Path,
     capture_output: bool,
 ) -> Result<GameHandle, String> {
-    spawn_argv_with_keepalive(argv, dir, &[], false, capture_output, None)
+    spawn_argv_with_keepalive(argv, dir, &[], false, output(capture_output), None)
 }
 
 fn spawn_argv_with_keepalive(
@@ -125,7 +149,7 @@ fn spawn_argv_with_keepalive(
     dir: &Path,
     env: &[(String, String)],
     wrapped: bool,
-    capture_output: bool,
+    output: Output,
     keep_alive: Option<Box<dyn Send>>,
 ) -> Result<GameHandle, String> {
     let (program, args) = argv
@@ -137,7 +161,7 @@ fn spawn_argv_with_keepalive(
         .args(args)
         .current_dir(dir)
         .envs(env.iter().map(|(name, value)| (name, value)));
-    if capture_output {
+    if output == Output::Captured {
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -146,6 +170,12 @@ fn spawn_argv_with_keepalive(
         #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    let printed = match output {
+        Output::Printed => {
+            print_pipes(&mut command).map_err(|e| format!("could not create a pipe: {e}"))?
+        }
+        _ => Vec::new(),
+    };
     let mut child = command.spawn().map_err(|e| {
         if wrapped {
             format!("failed to execute wrapper {program:?}: {e}")
@@ -160,6 +190,15 @@ fn spawn_argv_with_keepalive(
     }
     if let Some(err) = child.stderr.take() {
         tokio::spawn(forward_lines(err, GameStream::Stderr, line_tx.clone()));
+    }
+    for (from, to) in printed {
+        let open = line_tx.clone();
+        // Not a task: on Windows the runtime of tokio ends only after the last read, and
+        // a process left by the game can keep the pipe open
+        std::thread::spawn(move || {
+            print_output(from, to);
+            drop(open);
+        });
     }
     drop(line_tx);
 
@@ -195,6 +234,22 @@ fn spawn_argv_with_keepalive(
         kill,
         status: status_rx,
     })
+}
+
+/// Gives the command pipes for its output, and returns where each has to be printed.
+fn print_pipes(command: &mut Command) -> std::io::Result<Vec<(PipeReader, Box<dyn Write + Send>)>> {
+    let (stdout, stdout_end) = std::io::pipe()?;
+    let mut pipes: Vec<(_, Box<dyn Write + Send>)> = vec![(stdout, Box::new(std::io::stdout()))];
+    // On the terminal lines stay in order only if they come through one pipe
+    if std::io::stdout().is_terminal() && std::io::stderr().is_terminal() {
+        command.stderr(stdout_end.try_clone()?);
+    } else {
+        let (stderr, stderr_end) = std::io::pipe()?;
+        command.stderr(stderr_end);
+        pipes.push((stderr, Box::new(std::io::stderr())));
+    }
+    command.stdout(stdout_end);
+    Ok(pipes)
 }
 
 /// The processes started by `pid`, found through `/proc`.
@@ -361,8 +416,15 @@ mod tests {
         // `sh -c 'exec "$0" "$@"'` is a wrapper that execs the rest
         let mut argv = shell("exec \"$0\" \"$@\"");
         argv.extend(shell("echo \"$RMLIB_TEST\"; exit 7"));
-        let game = spawn_argv_with_keepalive(&argv, &std::env::temp_dir(), &env, true, true, None)
-            .unwrap();
+        let game = spawn_argv_with_keepalive(
+            &argv,
+            &std::env::temp_dir(),
+            &env,
+            true,
+            Output::Captured,
+            None,
+        )
+        .unwrap();
         assert_eq!(game.next_line().await.unwrap().text, "a b");
         assert_eq!(game.wait().await.unwrap().code(), Some(7));
     }
@@ -372,8 +434,15 @@ mod tests {
     async fn kill_reaches_the_game_behind_a_wrapper_that_stays() {
         // The wrapper starts the game as a child and waits for it
         let argv = shell("sleep 60; true");
-        let game =
-            spawn_argv_with_keepalive(&argv, &std::env::temp_dir(), &[], true, true, None).unwrap();
+        let game = spawn_argv_with_keepalive(
+            &argv,
+            &std::env::temp_dir(),
+            &[],
+            true,
+            Output::Captured,
+            None,
+        )
+        .unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         game.kill();
         // The output closes only when the child is gone too

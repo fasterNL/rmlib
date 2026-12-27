@@ -2,10 +2,20 @@
 
 use std::borrow::Cow;
 use std::fmt::Display;
+use std::io::{ErrorKind, Read, Write};
+
+/// How much of an escape sequence without its end is waited for.
+const MAX_SEQUENCE: usize = 4096;
 
 /// One line without escape sequences, control or text direction characters;
 /// tabs become spaces.
 pub(crate) fn sanitize(text: &str) -> String {
+    clean(text, false).0
+}
+
+/// [`sanitize`], and how much of the text it took: with `more` to come, a sequence
+/// without its end is left.
+fn clean(text: &str, more: bool) -> (String, usize) {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     let mut column = 0;
@@ -13,7 +23,11 @@ pub(crate) fn sanitize(text: &str) -> String {
     while let Some(c) = rest.chars().next() {
         let mut len = c.len_utf8();
         match c {
-            '\u{1b}' | '\u{9b}' => len = sequence(rest).unwrap_or(rest.len()),
+            '\u{1b}' | '\u{9b}' => match sequence(rest) {
+                Some(end) => len = end,
+                None if more => break,
+                None => len = rest.len(),
+            },
             // Also a letter in a wrong encoding: then no end follows, and the text stays
             '\u{90}' | '\u{98}' | '\u{9d}'..='\u{9f}' if !endless => match sequence(rest) {
                 Some(end) => len = end,
@@ -37,7 +51,7 @@ pub(crate) fn sanitize(text: &str) -> String {
         }
         rest = &rest[len..];
     }
-    out
+    (out, text.len() - rest.len())
 }
 
 /// [`sanitize`] for errors, paths and other things that print themselves.
@@ -45,9 +59,49 @@ pub(crate) fn printable(value: impl Display) -> String {
     sanitize(&value.to_string())
 }
 
+/// Prints what a process writes until it closes the stream. An unfinished line is
+/// printed at once, for it can be a question. If `to` is closed the reading goes on,
+/// else the process would wait on a full pipe.
+pub(crate) fn print_output(mut from: impl Read, mut to: impl Write) {
+    let mut bytes = vec![0; 16 * 1024];
+    let mut len = 0;
+    let mut text = String::new();
+    loop {
+        let read = match from.read(&mut bytes[len..]) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            read => read.unwrap_or(0),
+        };
+        len += read;
+        let line = bytes[..len].iter().rposition(|b| *b == b'\n');
+        let line = line.map_or(0, |end| end + 1);
+        let end = match std::str::from_utf8(&bytes[line..len]) {
+            // The rest of the letter has not been read yet
+            Err(e) if read > 0 && e.error_len().is_none() => line + e.valid_up_to(),
+            _ => len,
+        };
+        let mut out = String::new();
+        for part in bytes[..end].split_inclusive(|b| *b == b'\n') {
+            text.push_str(&decode(part));
+            let ended = part.ends_with(b"\n");
+            let (cleaned, used) = clean(&text, !ended && text.len() < MAX_SEQUENCE);
+            out.push_str(&cleaned);
+            if ended {
+                out.push('\n');
+            }
+            text.drain(..used);
+        }
+        let _ = to.write_all(out.as_bytes()).and_then(|()| to.flush());
+        // What is left in `text` is a sequence that never ended
+        if read == 0 {
+            break;
+        }
+        bytes.copy_within(end..len, 0);
+        len -= end;
+    }
+}
+
 /// Text from a pipe. On Windows it can be in the code page of the system: Java writes in
 /// it when its output is not a console.
-#[cfg_attr(not(any(feature = "neoforge", feature = "server")), allow(dead_code))]
 pub(crate) fn decode(bytes: &[u8]) -> Cow<'_, str> {
     #[cfg(windows)]
     if std::str::from_utf8(bytes).is_err()
@@ -137,5 +191,68 @@ mod tests {
         };
         assert_eq!(decode(b"caf\xe9"), format!("caf{letter}"));
         assert_eq!(decode("Привет é".as_bytes()), "Привет é");
+    }
+
+    /// Gives a few bytes at a time.
+    struct Parts<'a>(&'a [u8], usize);
+
+    impl Read for Parts<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let len = self.1.min(buffer.len());
+            self.0.read(&mut buffer[..len])
+        }
+    }
+
+    #[test]
+    fn output_can_come_in_parts() {
+        let text = "\u{1b}[31mПривет\u{1b}[0m\r\n\n\u{1b}]0;title\u{7}世界\nlast\u{1b}";
+        for size in 1..text.len() + 1 {
+            let mut out = Vec::new();
+            print_output(Parts(text.as_bytes(), size), &mut out);
+            assert_eq!(String::from_utf8(out).unwrap(), "Привет\n\n世界\nlast");
+        }
+    }
+
+    #[test]
+    fn a_line_without_an_end_is_not_kept() {
+        struct Longest(usize, usize);
+        impl Write for Longest {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                *self = Longest(self.0.max(bytes.len()), self.1 + bytes.len());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut out = Longest(0, 0);
+        let text = std::io::repeat(b'x').take(1 << 22);
+        print_output(text.chain(&b"\x1b]never ends"[..]), &mut out);
+        assert!(out.0 < 1 << 16, "{}", out.0);
+        assert_eq!(out.1, 1 << 22);
+        // Waits for the end of a sequence, but not for ever
+        let mut out = Longest(0, 0);
+        print_output(
+            (&b"\x1b]"[..]).chain(std::io::repeat(b'x').take(1 << 20)),
+            &mut out,
+        );
+        assert!(out.1 > 1 << 19, "{}", out.1);
+    }
+
+    #[test]
+    fn a_closed_terminal_does_not_stop_the_reading() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(ErrorKind::BrokenPipe.into())
+            }
+        }
+        let output = "line\n".repeat(100_000);
+        let mut left = output.as_bytes();
+        print_output(&mut left, Closed);
+        assert!(left.is_empty());
     }
 }
