@@ -235,6 +235,8 @@ Current Chrome versions on Windows lock cookies to the browser itself (`v20`, ap
 | `site_accounts_at(auth_dir)` | `SiteAccounts`: `names`, the `current` one, and `links` from the name of a game profile to that of a site account |
 | `add_site_at(auth_dir, name, session)` | Saves the session under the user name on the site and makes it current. The same name gets the new key |
 | `site_session_at(auth_dir, name)` | The session of a saved account, for `ElySkins::new` |
+| `site_id_at(auth_dir, name)` | Its number, as in `https://ely.by/u<number>`, if it was kept. A page by user name, `https://ely.by/<name>`, can belong to somebody else |
+| `remember_site_id_at(auth_dir, name, id)` | Keeps the `id` that `whoami` gave. A new key for the same name forgets it |
 | `select_site_at(auth_dir, name)` | Makes it current |
 | `link_site_at(auth_dir, profile, name)` | Links a game profile to a site account; `None` takes the link away. Needs the feature `profiles` |
 | `forget_site_at(auth_dir, name)` | Removes it. If it was current, the first of the others becomes so |
