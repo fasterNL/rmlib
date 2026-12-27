@@ -6,6 +6,7 @@ use musutils::types::Status;
 use super::dto::{DeviceCode, DeviceCodeResponse, MsTokens, TokenErrorResponse, TokenResponse};
 use super::error::AuthError;
 use super::store::save_tokens_at;
+use crate::core::terminal::sanitize;
 
 const DEVICE_CODE_URL: &str = "https://login.live.com/oauth20_connect.srf";
 const TOKEN_URL: &str = "https://login.live.com/oauth20_token.srf";
@@ -95,8 +96,8 @@ pub async fn login_at(dir: Option<&Path>) -> Result<MsTokens, AuthError> {
     eprintln!(
         "{}: open {} and enter code {}",
         Status::Note.as_colored_str(),
-        device.verification_uri,
-        device.user_code
+        sanitize(&device.verification_uri),
+        sanitize(&device.user_code)
     );
     poll_device_code(dir, &device).await
 }
