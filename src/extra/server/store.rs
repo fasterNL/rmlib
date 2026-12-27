@@ -204,6 +204,21 @@ pub(super) fn write_choice(
     write_object(dir, &object)
 }
 
+/// Writes the first `rml-server.json` of a directory, all at once.
+pub(super) fn write_new(
+    dir: &Path,
+    config: &ServerConfig,
+    choice: &CoreChoice,
+) -> Result<(), ServerError> {
+    let mut object = Map::new();
+    set_config(&mut object, config).map_err(|source| ServerError::Json {
+        path: dir.join(CONFIG_FILE),
+        source,
+    })?;
+    choice.store(&mut object);
+    write_object(dir, &object)
+}
+
 /// The servers of one directory.
 #[derive(Debug, Clone)]
 pub struct Servers {

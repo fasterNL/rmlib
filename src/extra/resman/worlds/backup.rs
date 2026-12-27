@@ -282,6 +282,12 @@ impl Worlds {
         Tree::read(world, self.siblings)
     }
 
+    /// Changes with any change of the files of the world.
+    #[cfg(feature = "server")]
+    pub(crate) fn fingerprint(&self, world: &str) -> Result<String, WorldError> {
+        Ok(self.tree(&self.existing(world)?)?.fingerprint())
+    }
+
     fn existing(&self, world: &str) -> Result<PathBuf, WorldError> {
         check_name(world)?;
         let path = self.saves().join(world);

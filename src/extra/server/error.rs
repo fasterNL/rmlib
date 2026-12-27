@@ -34,7 +34,8 @@ pub enum ServerError {
     Version(ErrorType),
     /// Settings that cannot be stored or started with.
     InvalidSettings(String),
-    /// Mojang has no server file for this version.
+    /// Mojang has no server file for this version; [`super::ServerCore::Custom`] can
+    /// run one of the user's own.
     NoServerFile(String),
     Download(String),
     Java(String),
@@ -70,7 +71,7 @@ pub enum ServerError {
         from: String,
         to: String,
     },
-    /// The server is vanilla, which loads no mods or plugins.
+    /// The server is vanilla or custom, for which there are no mods or plugins.
     NoContent(String),
     /// A modpack that cannot become a server.
     Pack(String),
@@ -124,7 +125,8 @@ impl fmt::Display for ServerError {
             ServerError::InvalidSettings(msg) => f.write_str(msg),
             ServerError::NoServerFile(version) => write!(
                 f,
-                "Minecraft {version} has no server file: Mojang offers them for 1.2.5 and newer"
+                "Minecraft {version} has no server file: Mojang offers them for 1.2.5 and newer. \
+                 A server jar of your own can be run with the custom core"
             ),
             ServerError::Download(msg) => write!(f, "server.jar: {msg}"),
             ServerError::Java(msg) => write!(f, "java: {msg}"),
@@ -183,7 +185,8 @@ impl fmt::Display for ServerError {
             ServerError::World(e) => write!(f, "{e}"),
             ServerError::NoContent(name) => write!(
                 f,
-                "server '{name}' is vanilla, which loads no mods or plugins: choose a core first"
+                "server '{name}' is vanilla or custom, for which there are no mods or plugins \
+                 here: choose another core first"
             ),
             ServerError::Pack(reason) => write!(f, "modpack: {reason}"),
             #[cfg(feature = "modrinth")]
