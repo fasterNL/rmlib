@@ -6,8 +6,8 @@ use std::fs;
 
 use common::{HomeGuard, TempDir};
 use rmlib::core::auth::{
-    McProfile, MsTokens, clear_tokens, clear_tokens_at, load_tokens, load_tokens_at, save_tokens,
-    save_tokens_at, tokens_file, tokens_file_at,
+    AuthError, DeviceCode, McProfile, MsTokens, clear_tokens, clear_tokens_at, load_tokens,
+    load_tokens_at, save_tokens, save_tokens_at, tokens_file, tokens_file_at,
 };
 
 fn sample_tokens() -> MsTokens {
@@ -43,6 +43,31 @@ fn save_creates_file_in_auth_path() {
     let text = fs::read_to_string(&f).unwrap();
     assert!(text.contains("\"access_token\": \"access\""));
     assert!(text.contains("\"refresh_token\": \"refresh\""));
+}
+
+#[test]
+fn a_device_code_without_a_lifetime_is_accepted() {
+    let device: DeviceCode = serde_json::from_str(
+        r#"{"device_code":"d","user_code":"u","verification_uri":"v","interval":5}"#,
+    )
+    .unwrap();
+    assert_eq!(device.expires_in, None);
+}
+
+#[test]
+fn xbox_refusals_have_a_reason() {
+    let known = [3, 5, 9, 10, 11, 12, 13, 14].map(|n| 2_148_916_224 + n);
+    let mut reasons = known.map(|code| AuthError::Xbox(code).to_string());
+    for reason in &reasons {
+        assert!(!reason.contains("21489162"), "{reason}");
+    }
+    assert!(reasons[2].contains("no Xbox profile"));
+    assert!(reasons[4].contains("not available in the country"));
+    assert!(reasons[7].contains("child account"));
+    reasons.sort();
+    assert!(reasons.windows(2).all(|pair| pair[0] != pair[1]));
+    let unknown = AuthError::Xbox(2_148_916_262).to_string();
+    assert!(unknown.contains("2148916262"), "{unknown}");
 }
 
 #[test]

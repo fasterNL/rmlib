@@ -49,10 +49,11 @@ pub struct DeviceCode {
     pub user_code: String,
     pub verification_uri: String,
     pub interval: u64,
+    pub expires_in: Option<u64>,
 }
 ```
 
-`MsTokens` is what is written to `ms.json`. `McProfile` is the result of the Minecraft-side flow. `DeviceCode` is an in-progress login (see below).
+`MsTokens` is what is written to `ms.json`. `McProfile` is the result of the Minecraft-side flow. `DeviceCode` is an in-progress login (see below); its `expires_in` is the lifetime of the code in seconds.
 
 `McProfile.expires_in` is the lifetime of the Minecraft access token in seconds, as returned by Minecraft Services (about a day). It is `None` if there is no Minecraft token or the response has no lifetime.
 
@@ -78,6 +79,8 @@ pub async fn poll_device_code(dir: Option<&Path>, device: &DeviceCode) -> Result
 
 - **`request_device_code`** asks Microsoft for a device code and returns it. It prints nothing.
 - **`poll_device_code`** polls the token endpoint until the user confirms in the browser, then saves the tokens to `ms.json` (in `dir`, or in `auth_path` when `dir` is `None`) and returns them. It prints nothing.
+
+A lost connection or an error of the server (`5xx`) does not end the polling: the user can still enter the code. It goes on until the code expires after `expires_in` seconds, or 15 minutes if that is `None`, and then returns `AuthError::DeviceCodeExpired`. A refusal ends it at once.
 
 Typical usage:
 
@@ -130,6 +133,21 @@ pub async fn get_profile(ms_access_token: &str) -> Result<McProfile, AuthError>
 Runs the Xbox Live → XSTS → Minecraft Services chain with a Microsoft access token and returns an `McProfile`.
 
 If Minecraft Services rejects the login or returns `404` for the profile, the returned `McProfile` has `has_license = false` and placeholder fields as described above — this is not an error.
+
+If Xbox does not let the account in, the error is `AuthError::Xbox(code)` with the `XErr` number of its answer. Its text says why and what to do:
+
+| `XErr` | Reason |
+|---|---|
+| `2148916227` | Xbox has banned the account |
+| `2148916229` | Parental controls keep it from playing online |
+| `2148916233` | It has no Xbox profile |
+| `2148916234` | It has not accepted the terms of Xbox |
+| `2148916235` | Xbox is not available in its country or region |
+| `2148916236` | It needs a proof of age |
+| `2148916237` | The play time allowed by the family is over |
+| `2148916238` | It is a child account outside of a family |
+
+Any other number is shown as it is. The numbers are the `XO_E_*` codes of Microsoft's [xbox-live-api](https://github.com/microsoft/xbox-live-api/blob/main/Source/Shared/xsapi_utils.cpp).
 
 ## `get_data` / `get_data_at`
 
@@ -199,6 +217,7 @@ pub enum AuthError {
     DeviceCode { error: String, description: Option<String> },
     InvalidResponse(String),
     DeviceCodeExpired,
+    Xbox(u64),
 }
 ```
 
@@ -211,7 +230,8 @@ pub enum AuthError {
 | `Status { .. }` | A non-success HTTP status that is not handled as "no license". |
 | `DeviceCode { .. }` | The device-code endpoint returned an unexpected error. |
 | `InvalidResponse(_)` | A response was well-formed JSON but missing expected fields. |
-| `DeviceCodeExpired` | The user did not confirm the device code in time. |
+| `DeviceCodeExpired` | The user did not confirm the device code in time, or there was no connection until it expired. |
+| `Xbox(_)` | Xbox does not let the account in; see [`get_profile`](#get_profile). |
 
 ## Notes
 

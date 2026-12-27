@@ -1,5 +1,7 @@
 use std::fmt;
 
+use super::xbox::refusal;
+
 #[derive(Debug)]
 pub enum AuthError {
     Io(std::io::Error),
@@ -16,6 +18,8 @@ pub enum AuthError {
     },
     InvalidResponse(String),
     DeviceCodeExpired,
+    /// Xbox does not let the account in. Holds the `XErr` number of its answer.
+    Xbox(u64),
 }
 
 impl fmt::Display for AuthError {
@@ -34,6 +38,10 @@ impl fmt::Display for AuthError {
             },
             AuthError::InvalidResponse(msg) => write!(f, "invalid response: {msg}"),
             AuthError::DeviceCodeExpired => write!(f, "device code expired"),
+            AuthError::Xbox(code) => match refusal(*code) {
+                Some(why) => f.write_str(why),
+                None => write!(f, "Xbox refused the account with the code {code}"),
+            },
         }
     }
 }

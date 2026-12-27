@@ -146,7 +146,7 @@ Free with `rmlib_string_free`.
 
 ### Errors
 
-Returns `NULL` and sets `rmlib_last_error` only on real failures (network, I/O, malformed response). A missing license is reported inside the JSON via `has_license: false`.
+Returns `NULL` and sets `rmlib_last_error` only on real failures (network, I/O, malformed response, an account that Xbox does not let in — the message says why). A missing license is reported inside the JSON via `has_license: false`.
 
 ### Example (Python)
 
@@ -223,6 +223,6 @@ char *rmlib_ms_auth_load_tokens(void);
 int32_t rmlib_ms_auth_save_tokens(const char *tokens_json);
 ```
 
-`request_device_code` returns the serialized `DeviceCode` (including `user_code`, `verification_uri`, and `expires_in`). Pass that JSON unchanged to `poll_device_code`; it returns the serialized `MsTokens` once authentication completes. Pass `MsTokens.access_token` to `get_profile` for the Minecraft profile. `load_tokens` reads the saved `ms.json`; `save_tokens` accepts the serialized `MsTokens` and writes it to the configured auth directory. These calls do not perform interactive terminal I/O.
+`request_device_code` returns the serialized `DeviceCode` (including `user_code`, `verification_uri`, and `expires_in`). Pass that JSON unchanged to `poll_device_code`; it returns the serialized `MsTokens` once authentication completes. A lost connection does not end the polling, only a refusal or the end of `expires_in` does; JSON without `expires_in` counts as 15 minutes. Pass `MsTokens.access_token` to `get_profile` for the Minecraft profile. `load_tokens` reads the saved `ms.json`; `save_tokens` accepts the serialized `MsTokens` and writes it to the configured auth directory. These calls do not perform interactive terminal I/O.
 
 The `device_code_json` and `tokens_json` arguments must be valid NUL-terminated UTF-8 JSON for the corresponding Rust type. The token strings are credentials; avoid logging or exposing them.
