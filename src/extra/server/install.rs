@@ -48,6 +48,12 @@ pub enum ServerEvent {
     DownloadingLibraries {
         count: usize,
     },
+    /// [`super::Servers::create_from_instance`] asks which mods run on a server.
+    CheckingMods {
+        count: usize,
+    },
+    /// [`super::Servers::create_from_instance`] copies the world.
+    CopyingWorld,
     /// Takes up to some minutes, and downloads by itself.
     RunningInstaller {
         core: ServerCore,
@@ -218,7 +224,7 @@ fn own_java(server: &Server, runtime: &Path) -> Result<Option<PathBuf>, ServerEr
 }
 
 /// The description of a version: the installed one, else that of Mojang.
-async fn description(versions: &Path, id: &str) -> Result<Value, ServerError> {
+pub(super) async fn description(versions: &Path, id: &str) -> Result<Value, ServerError> {
     let installed = versions.join(id).join(format!("{id}.json"));
     if let Some(json) = read_json::<Value>(&installed)
         && json["id"] == id
@@ -534,7 +540,7 @@ async fn install_java(
 }
 
 /// When `version` came out; empty if nothing tells.
-async fn release_time(
+pub(super) async fn release_time(
     context: &Context,
     server: &Server,
     version: &str,
