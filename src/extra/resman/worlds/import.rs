@@ -9,7 +9,7 @@ use super::backup::{Worlds, check_name};
 use super::error::WorldError;
 use super::in_use::in_use;
 use super::progress::Work;
-use super::recover::{SAVES_LOCK, STAGING, busy};
+use super::recover::{Held, SAVES_LOCK, STAGING, busy};
 use crate::core::disk::check_space;
 use crate::extra::dir_name;
 use crate::extra::resman::world_root;
@@ -46,7 +46,7 @@ pub(crate) struct StagedWorld {
     name: String,
     pub(crate) skipped: Vec<PathBuf>,
     // Keeps `recover` of another process off the folder
-    _busy: Option<File>,
+    _busy: Option<Held>,
 }
 
 impl StagedWorld {
