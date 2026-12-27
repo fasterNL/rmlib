@@ -67,6 +67,7 @@ fn core_of(instance: &Instance) -> Result<(String, CoreChoice), ServerError> {
     let core = match loader {
         Loader::Fabric => ServerCore::Fabric,
         Loader::Quilt => ServerCore::Quilt,
+        Loader::Forge => return Err(invalid("there is no server core for Forge")),
         Loader::NeoForge => {
             // As the core names it, see `instances::name_neoforge`
             if version == "1.20.1" && build.starts_with("47.") {

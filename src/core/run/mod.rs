@@ -18,6 +18,8 @@ mod launch_files;
 pub(crate) use launch_files::NEOFORGE_JAR;
 #[cfg(feature = "instances")]
 pub(crate) use launch_files::given_version;
+#[cfg(all(feature = "instances", feature = "forge"))]
+pub(crate) use launch_files::{FORGE_JAR, forge_makes_client};
 mod launch_options;
 pub(crate) mod legacy_assets;
 mod load_version_data;
@@ -43,7 +45,9 @@ pub use get_library_group_artifact::get_library_group_artifact;
 pub use launch_extras::{LaunchExtras, QuickPlay, Resolution, ServerAddress, is_env_name};
 pub use launch_files::{LaunchFiles, launch_files, missing_libraries};
 pub use launch_options::LaunchOptions;
-pub use load_version_data::{VersionData, load_quilt_version_data, load_version_data};
+pub use load_version_data::{
+    VersionData, load_forge_version_data, load_quilt_version_data, load_version_data,
+};
 pub use log_config::prepare_log_config;
 #[cfg(feature = "instances")]
 pub(crate) use log_config::require_log_config;

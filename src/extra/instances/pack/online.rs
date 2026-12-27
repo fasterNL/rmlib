@@ -144,7 +144,10 @@ pub async fn find_pack_version(
 /// [`Instances::apply_pack`] is done.
 pub async fn download_pack_version(version: &Version, dir: &Path) -> Result<PathBuf, PackError> {
     // Else only found out after the download
-    if !version.loaders.is_empty() && version.loaders.iter().all(|loader| loader == "forge") {
+    if cfg!(not(feature = "forge"))
+        && !version.loaders.is_empty()
+        && version.loaders.iter().all(|loader| loader == "forge")
+    {
         return Err(InstanceError::UnsupportedLoader("forge".into()).into());
     }
     // Others can lie beside it, such as signatures

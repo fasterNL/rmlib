@@ -37,6 +37,7 @@ fn available_modules_reflect_features() {
     assert_eq!(has("fabric"), cfg!(feature = "fabric"));
     assert_eq!(has("quilt"), cfg!(feature = "quilt"));
     assert_eq!(has("neoforge"), cfg!(feature = "neoforge"));
+    assert_eq!(has("forge"), cfg!(feature = "forge"));
 }
 
 #[test]

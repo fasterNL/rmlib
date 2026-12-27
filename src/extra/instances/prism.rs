@@ -17,7 +17,7 @@ use super::error::InstanceError;
 use super::name::sanitize_name;
 use super::preview::{ImportPreview, PreviewFile};
 use super::settings::{LaunchSettings, write_settings};
-use super::store::{Instance, Instances, one_loader, write_config};
+use super::store::{Instance, Instances, name_forge, one_loader, write_config};
 use crate::core::disk::{check_copy, check_space};
 use crate::core::run::{Resolution, split_args};
 use crate::extra::profiles::{DEFAULT_INSTANCE_FILE, InstanceConfig};
@@ -266,7 +266,7 @@ fn components(text: &str, patched: &[String]) -> Result<InstanceConfig, PrismErr
             "net.fabricmc.fabric-loader" if cfg!(feature = "fabric") => &mut config.fabric,
             "org.quiltmc.quilt-loader" if cfg!(feature = "quilt") => &mut config.quilt,
             "net.neoforged" if cfg!(feature = "neoforge") => &mut config.neoforge,
-            "net.minecraftforge" => return Err(PrismError::Unsupported("Forge".into())),
+            "net.minecraftforge" if cfg!(feature = "forge") => &mut config.forge,
             other => {
                 return Err(PrismError::Unsupported(format!("the component {other}")));
             }
@@ -289,6 +289,9 @@ fn components(text: &str, patched: &[String]) -> Result<InstanceConfig, PrismErr
         && loader.starts_with("47.")
     {
         *loader = format!("1.20.1-{loader}");
+    }
+    if let Some(loader) = &mut config.forge {
+        name_forge(minecraft, loader);
     }
     Ok(config)
 }

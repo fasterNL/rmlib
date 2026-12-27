@@ -7,7 +7,7 @@ use super::error::InstanceError;
 use super::name::sanitize_name;
 use super::preview::{ImportPreview, PreviewFile};
 use super::prism::Skipped;
-use super::store::{Instance, Instances, PackInfo, write_config};
+use super::store::{Instance, Instances, PackInfo, name_forge, write_config};
 use crate::extra::modrinth::{
     MrpackInfo, Pack, PackSide, install_mrpack_without, read_mrpack_info, server_only_files,
     with_slashes,
@@ -31,7 +31,8 @@ pub(super) fn pack_settings(info: &MrpackInfo) -> Result<InstanceConfig, Instanc
             "fabric-loader" if cfg!(feature = "fabric") => config.fabric = Some(version.clone()),
             "quilt-loader" if cfg!(feature = "quilt") => config.quilt = Some(version.clone()),
             "neoforge" if cfg!(feature = "neoforge") => config.neoforge = Some(version.clone()),
-            "fabric-loader" | "quilt-loader" | "neoforge" => {
+            "forge" if cfg!(feature = "forge") => config.forge = Some(version.clone()),
+            "fabric-loader" | "quilt-loader" | "neoforge" | "forge" => {
                 return Err(InstanceError::UnsupportedLoader(format!(
                     "{dependency} is not in this build"
                 )));
@@ -47,11 +48,15 @@ pub(super) fn pack_settings(info: &MrpackInfo) -> Result<InstanceConfig, Instanc
     if let Some(loader) = &mut config.neoforge {
         name_neoforge(minecraft, loader);
     }
+    if let Some(loader) = &mut config.forge {
+        name_forge(minecraft, loader);
+    }
     for id in [
         &config.version_id,
         &config.fabric,
         &config.quilt,
         &config.neoforge,
+        &config.forge,
     ]
     .into_iter()
     .flatten()

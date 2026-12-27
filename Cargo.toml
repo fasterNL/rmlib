@@ -59,7 +59,7 @@ harness = false
 required-features = ["server"]
 
 [features]
-default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
+default = ["core", "ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
 core = ["dep:libc", "dep:windows-sys"]
 ely = [
     "core",
@@ -76,6 +76,7 @@ ely = [
 fabric = ["core"]
 quilt = ["core"]
 neoforge = ["core"]
+forge = ["core"]
 profiles = ["core"]
 modrinth = ["core"]
 instances = ["profiles"]

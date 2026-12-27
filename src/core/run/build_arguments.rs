@@ -65,7 +65,7 @@ pub(crate) fn build_arguments_with(
     jvm_args.push(format!("-Djava.library.path={}", paths.native.display()));
 
     // Before the arguments of the player, who may have a configuration of their own
-    if let Some(protection) = Protection::of(&version_data.version_json, Some(&paths.libs)) {
+    if let Some(protection) = Protection::of_launch(version_data, &paths.libs) {
         jvm_args.push(protection.argument(&paths.assets));
     }
 
@@ -115,6 +115,15 @@ pub(crate) fn build_arguments_with(
         .and_then(|value| value.as_str())
     {
         game_args.extend(minecraft_args_str.split_whitespace().map(str::to_string));
+    }
+
+    // Forge before 1.13 has all arguments of the game, not only its own
+    if let Some(all) = version_data
+        .modloader_json
+        .as_ref()
+        .and_then(|json| json["minecraftArguments"].as_str())
+    {
+        game_args = all.split_whitespace().map(str::to_string).collect();
     }
 
     if let Some(loader_json) = version_data.modloader_json.as_ref()

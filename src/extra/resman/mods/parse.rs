@@ -57,6 +57,7 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
     let neoforge_sentinel = ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"]
         .into_iter()
         .find(|n| has(n));
+    let has_both_forges = has("META-INF/neoforge.mods.toml") && has("META-INF/mods.toml");
     let has_fabric = has("fabric.mod.json");
 
     // Detect a decoy fabric.mod.json (JourneyMap-style) up front so a real
@@ -79,7 +80,11 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
         let text = String::from_utf8_lossy(&bytes);
         let toml: toml::Value = toml::from_str(&text)?;
         fill_neoforge(&mut info, &toml, &mut zip, path)?;
-        if fabric_valid || has_quilt {
+        // NeoForge read this file too until 1.20.5
+        if sentinel == "META-INF/mods.toml" && !needs_neoforge(&toml) {
+            info.loader = Some(ModLoader::Forge);
+        }
+        if fabric_valid || has_quilt || has_both_forges {
             info.loader = Some(ModLoader::Universal);
         }
         return Ok(info);
@@ -101,6 +106,12 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
         return Ok(info);
     }
 
+    if has("mcmod.info") {
+        let bytes = read_entry(&mut zip, "mcmod.info").unwrap_or_default();
+        fill_old_forge(&mut info, &bytes, &mut zip)?;
+        return Ok(info);
+    }
+
     if has_fabric && fabric_is_decoy {
         return Err(ModError::InvalidArgument(
             "fabric.mod.json is a decoy (wrong-loader stub)".to_string(),
@@ -108,7 +119,7 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
     }
 
     Err(ModError::InvalidArgument(
-        "no fabric.mod.json, quilt.mod.json or NeoForge mods.toml in JAR".to_string(),
+        "no fabric.mod.json, quilt.mod.json, mods.toml or mcmod.info in JAR".to_string(),
     ))
 }
 
@@ -357,6 +368,60 @@ fn fill_quilt<R: Read + std::io::Seek>(
     Ok(())
 }
 
+fn needs_neoforge(toml: &toml::Value) -> bool {
+    let of_mods = toml.get("dependencies").and_then(|d| d.as_table());
+    of_mods
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, list)| list.as_array())
+        .flatten()
+        .any(|dep| dep.get("modId").and_then(|id| id.as_str()) == Some("neoforge"))
+}
+
+/// Forge up to 1.12.2. The file is written by hand: often not valid, or with a `${version}`.
+fn fill_old_forge<R: Read + std::io::Seek>(
+    info: &mut ModInfo,
+    bytes: &[u8],
+    zip: &mut zip::ZipArchive<R>,
+) -> Result<(), ModError> {
+    info.loader = Some(ModLoader::Forge);
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.trim_start_matches('\u{feff}');
+    // Line breaks inside of texts are accepted
+    let json: Value =
+        serde_json::from_str(&text.replace(|c: char| c < ' ', " ")).unwrap_or_default();
+    let list = if json.is_array() {
+        &json
+    } else {
+        &json["modList"]
+    };
+    let first = &list[0];
+    let get = |key: &str| {
+        let text = first[key].as_str()?.trim();
+        (!text.is_empty() && !text.contains("${") && !text.starts_with('@'))
+            .then(|| text.to_string())
+    };
+    info.id = get("modid");
+    info.name = get("name");
+    info.version = get("version");
+    info.description = get("description");
+    let authors = first["authorList"]
+        .as_array()
+        .or(first["authors"].as_array());
+    info.authors = authors.map(|list| {
+        let names = list.iter().filter_map(Value::as_str);
+        names.map(str::to_string).collect()
+    });
+    info.minecraft = get("mcversion").map(|version| vec![version]);
+    if let Some(logo) = get("logoFile")
+        && let Some(bytes) = read_entry(zip, logo.trim_start_matches('/'))
+    {
+        let key = info.id.clone().unwrap_or_else(|| info.filename.clone());
+        info.icon = Some(save_icon(&key, &bytes)?);
+    }
+    Ok(())
+}
+
 fn fill_neoforge<R: Read + std::io::Seek>(
     info: &mut ModInfo,
     toml: &toml::Value,
@@ -407,10 +472,12 @@ fn fill_neoforge<R: Read + std::io::Seek>(
             if id.is_empty() {
                 continue;
             }
+            // Forge has `mandatory` instead of `type`
+            let optional = table.get("mandatory").and_then(|v| v.as_bool()) == Some(false);
             let kind = table
                 .get("type")
                 .and_then(|v| v.as_str())
-                .unwrap_or("required")
+                .unwrap_or(if optional { "optional" } else { "required" })
                 .to_string();
             let range = table
                 .get("versionRange")

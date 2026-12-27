@@ -174,6 +174,10 @@ fn print_launch_info(opts: &LaunchOptions, java: &str) {
         opts.neoforge_version.as_deref().unwrap_or("none")
     );
     eprintln!(
+        "{info}: Forge: {}",
+        opts.forge_version.as_deref().unwrap_or("none")
+    );
+    eprintln!(
         "{info}: custom JVM arguments: {}",
         opts.custom_jvm_args.join(" ")
     );

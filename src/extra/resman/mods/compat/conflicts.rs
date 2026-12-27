@@ -48,7 +48,7 @@ impl Wanted {
             Wanted::Range(range) => match rules {
                 Loader::Fabric => fabric::fits(range, version),
                 Loader::Quilt => fabric::fits_quilt(range, version),
-                Loader::NeoForge => maven::fits(range, version),
+                Loader::NeoForge | Loader::Forge => maven::fits(range, version),
             },
             Wanted::Any(any) => Some(each(any)?.contains(&true)),
             Wanted::All(all) => Some(!each(all)?.contains(&false)),
@@ -133,9 +133,9 @@ pub(crate) fn conflicts(
             if !(file.changed || others.iter().any(changed)) || others.iter().any(own) {
                 continue;
             }
-            // Fabric and Quilt choose a version that fits, NeoForge the newest one
-            let newest_counts =
-                loader == Loader::NeoForge && others.iter().all(|other| other.file.is_some());
+            // Fabric and Quilt choose a version that fits, NeoForge and Forge the newest one
+            let newest_counts = matches!(loader, Loader::NeoForge | Loader::Forge)
+                && others.iter().all(|other| other.file.is_some());
             let accepted = |version| relation.accepts(version, loader);
             if !newest_counts && others.iter().any(|other| accepted(other.version)) {
                 continue;
