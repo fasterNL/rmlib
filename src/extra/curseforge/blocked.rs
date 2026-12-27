@@ -21,7 +21,8 @@ pub struct BlockedFile {
 }
 
 impl BlockedFile {
-    pub(crate) fn of(project: &Project, file: &ProjectFile) -> Result<Self, CurseForgeError> {
+    /// Fails for a file without a SHA-1: it could not be told from others.
+    pub fn of(project: &Project, file: &ProjectFile) -> Result<Self, CurseForgeError> {
         Ok(Self {
             project_id: project.id,
             file_id: file.id,
@@ -33,7 +34,8 @@ impl BlockedFile {
         })
     }
 
-    pub(crate) fn find_in(&self, dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    /// The file in this folder, under any name.
+    pub fn find_in(&self, dir: &Path) -> std::io::Result<Option<PathBuf>> {
         let found = find_downloaded(dir, std::slice::from_ref(self))?;
         Ok(found.into_iter().next().flatten())
     }
