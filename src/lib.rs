@@ -20,6 +20,7 @@ pub mod core;
     feature = "neoforge",
     feature = "profiles",
     feature = "modrinth",
+    feature = "curseforge",
     feature = "resman"
 ))]
 pub mod extra;
@@ -60,6 +61,9 @@ pub fn available_modules() -> Vec<ModuleInfo> {
 
     #[cfg(feature = "modrinth")]
     out.push(ModuleInfo { name: "modrinth" });
+
+    #[cfg(feature = "curseforge")]
+    out.push(ModuleInfo { name: "curseforge" });
 
     #[cfg(feature = "instances")]
     out.push(ModuleInfo { name: "instances" });

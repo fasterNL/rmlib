@@ -1,3 +1,7 @@
+#[cfg(any(feature = "modrinth", feature = "curseforge"))]
+mod content;
+#[cfg(feature = "curseforge")]
+pub mod curseforge;
 #[cfg(any(feature = "instances", feature = "resman-worlds"))]
 mod dir_name;
 #[cfg(feature = "ely")]

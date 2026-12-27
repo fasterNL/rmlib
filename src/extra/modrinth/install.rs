@@ -396,27 +396,12 @@ fn resolve_conflict(
         return Ok((path.to_path_buf(), name));
     }
 
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".to_string());
-    let ext = path
-        .extension()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for i in 1..1000 {
-        let candidate = if ext.is_empty() {
-            path.with_file_name(format!("{stem} ({i})"))
-        } else {
-            path.with_file_name(format!("{stem} ({i}).{ext}"))
-        };
-        if !candidate.exists() {
-            let name = candidate
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            return Ok((candidate, name));
-        }
+    if let Some(candidate) = crate::extra::content::free_name(path) {
+        let name = candidate
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return Ok((candidate, name));
     }
     Err(ModrinthError::InvalidArgument(format!(
         "could not resolve filename conflict for {}",
