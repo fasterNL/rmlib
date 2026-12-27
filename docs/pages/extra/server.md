@@ -113,7 +113,7 @@ Settings: `core` is stored only for a core that is not vanilla; `core_version` o
 | `backups(name)`, `restore(name, id)` | `restore` needs a stopped server and backs up what it replaces |
 | `backup_before_start(name)` | Before a start, if `backup_before_start` is set and the world changed |
 
-The backups are those of [`resman-worlds`](resman-worlds.md), from `Worlds::server(dir)`. Of a running server the background process does the whole of it (`save-off`, `save-all flush`, plain `save-all` before 1.7.2, the copy, `save-on`), so that a client that goes away leaves nothing half done. While a stopped server is backed up, restored or changed it cannot be started, and others get `ServerError::Busy`.
+The backups are those of [`resman-worlds`](resman-worlds.md), from `Worlds::server(dir)`. Of a running server the background process does the whole of it (`save-off`, `save-all flush`, plain `save-all` before 1.7.2, the copy, `save-on`), so that a client that goes away leaves nothing half done. Versions before 1.7.2 go on writing for some seconds after they say that the world is saved, so the copy begins only when the files have not changed for 2 seconds; this counts towards `wait`. While a stopped server is backed up, restored or changed it cannot be started, and others get `ServerError::Busy`.
 
 Paper, Folia and Purpur keep the Nether and End beside the world, in `<world>_nether` and `<world>_the_end`, up to Minecraft 1.21.11. Backups and restores include them. Other worlds (made by plugins, or in the `world-container` of `bukkit.yml`) are not backed up.
 
