@@ -12,6 +12,8 @@ use super::error::CurseForgeError;
 use crate::core::download::{self, Hashes, Policy, Secret};
 
 pub const API_BASE: &str = "https://api.curseforge.com";
+/// For launchers: the library does not read it, and games and servers do not get it.
+pub const KEY_VARIABLE: &str = "CURSEFORGE_API_KEY";
 /// The game Minecraft.
 pub(super) const GAME: u32 = 432;
 

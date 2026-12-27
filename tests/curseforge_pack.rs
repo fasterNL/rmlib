@@ -234,6 +234,8 @@ fn a_pack_becomes_an_instance_without_what_only_a_browser_may_download() {
     assert_eq!(done.left_out[2], gone);
     assert_eq!(f.awaited(), [102]);
     assert!(!f.tmp.join("evil.txt").exists());
+    assert!(f.instances.is_from_curseforge("fun"));
+    assert!(!f.instances.is_from_curseforge("none"));
 
     // Nothing that only the API told is stored
     let record = fs::read_to_string(f.dir.join("rml-pack.json")).unwrap();

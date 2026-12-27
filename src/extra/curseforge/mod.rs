@@ -17,7 +17,7 @@ mod search;
 pub use blocked::BlockedFile;
 #[cfg(all(feature = "modrinth", feature = "instances"))]
 pub(crate) use blocked::checked_sha1;
-pub use client::{API_BASE, CurseForge};
+pub use client::{API_BASE, CurseForge, KEY_VARIABLE};
 pub use downloads::{downloads_dir, find_downloaded};
 pub use dto::*;
 pub use error::CurseForgeError;

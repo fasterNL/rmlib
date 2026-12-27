@@ -79,11 +79,17 @@ pub(super) fn installed_print(name: &str, dir: &std::path::Path) -> Result<Print
 }
 
 impl Instances {
-    /// The files of its modpack that the instance waits for, since only a browser may
-    /// download them. They are had with [`Instances::plan_pack_repair`].
+    /// Whether the instance is made of a `.zip` of CurseForge.
+    pub fn is_from_curseforge(&self, name: &str) -> bool {
+        let instance = self.get(name).ok();
+        let record = instance.and_then(|i| record::Record::read(name, &i.dir).ok());
+        record.is_some_and(|(record, _)| record.fingerprint.is_some())
+    }
+
+    /// The files that the instance still waits for, see [`Instances::plan_pack_repair`].
     pub fn awaited_files(&self, name: &str) -> Vec<FileId> {
-        let record = self.get(name).ok();
-        let record = record.and_then(|i| record::Record::read(name, &i.dir).ok());
+        let instance = self.get(name).ok();
+        let record = instance.and_then(|i| record::Record::read(name, &i.dir).ok());
         let awaited = record.map(|(record, _)| record.awaited).unwrap_or_default();
         awaited.into_iter().map(|one| one.id).collect()
     }
