@@ -22,6 +22,7 @@ mod error;
 mod host;
 mod icon;
 mod install;
+mod loads;
 mod log_line;
 #[cfg(feature = "modrinth")]
 mod mrpack;
@@ -46,6 +47,7 @@ pub use host::host;
 pub use icon::ServerIcon;
 pub(crate) use install::java_in_use;
 pub use install::{InstalledCore, ServerEvent};
+pub use loads::ServerContent;
 #[cfg(feature = "modrinth")]
 pub use mrpack::ServerPackImport;
 pub use players::{PlayerAction, PlayerDone, PlayerEntry, PlayerList};

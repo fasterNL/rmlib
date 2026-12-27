@@ -39,7 +39,7 @@ pub(super) fn is_jar_name(name: &str) -> bool {
         && !name.contains(char::is_control)
 }
 
-fn open_zip(path: &Path) -> Result<zip::ZipArchive<File>, String> {
+pub(super) fn open_zip(path: &Path) -> Result<zip::ZipArchive<File>, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
     zip::ZipArchive::new(file).map_err(|e| e.to_string())
 }

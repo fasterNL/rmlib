@@ -71,7 +71,8 @@ pub enum ServerError {
         from: String,
         to: String,
     },
-    /// The server is vanilla or custom, for which there are no mods or plugins.
+    /// The server is vanilla, or custom and nothing tells what it loads, see
+    /// [`super::Servers::set_content`].
     NoContent(String),
     /// A modpack that cannot become a server.
     Pack(String),
@@ -185,8 +186,8 @@ impl fmt::Display for ServerError {
             ServerError::World(e) => write!(f, "{e}"),
             ServerError::NoContent(name) => write!(
                 f,
-                "server '{name}' is vanilla or custom, for which there are no mods or plugins \
-                 here: choose another core first"
+                "server '{name}' is vanilla, or nothing tells whether its own jar loads mods or \
+                 plugins: choose another core first, or what the jar loads"
             ),
             ServerError::Pack(reason) => write!(f, "modpack: {reason}"),
             #[cfg(feature = "modrinth")]
