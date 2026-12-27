@@ -23,6 +23,13 @@ pub(super) const JAR: &str = "server.jar";
 const INSTALLED: &str = "installed.json";
 /// In the directory of the background process, which is not that of the server.
 const LOG_CONFIG: &str = "log4j2.xml";
+/// On Windows Java uses the code page of the system. Up to 17 only the first one counts.
+const UTF8_CONSOLE: [&str; 4] = [
+    "-Dfile.encoding=UTF-8",
+    "-Dstdin.encoding=UTF-8",
+    "-Dstdout.encoding=UTF-8",
+    "-Dstderr.encoding=UTF-8",
+];
 
 pub(super) type Events<'a> = &'a (dyn Fn(ServerEvent) + Send + Sync);
 
@@ -727,6 +734,7 @@ impl Server {
             // Log4Shell in 1.17 and 1.18; other versions do not know it
             NO_LOOKUPS.to_string(),
         ];
+        args.extend(UTF8_CONSOLE.map(str::to_string));
         // Relative to where Java starts, in the directory of the server
         let mut needed = Vec::new();
         if installed.log_config {

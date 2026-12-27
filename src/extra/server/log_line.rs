@@ -224,7 +224,7 @@ mod tests {
         }
     }
 
-    // Written by real servers: Paper, Folia, Purpur, Fabric, Quilt and NeoForge
+    // Written by real servers: Paper, Folia, Purpur, Fabric, Quilt, NeoForge and Forge
     #[test]
     fn lines_of_other_cores() {
         for (line, expected) in [
@@ -265,6 +265,10 @@ mod tests {
             (
                 "[14:55:56 INFO]: Steve lost connection: Disconnected",
                 Some(Event::Left("Steve".into())),
+            ),
+            (
+                "[13:22:39] [Server thread/INFO]: Saved the world§r",
+                Some(Event::Saved),
             ),
             // Forge for 1.6
             (

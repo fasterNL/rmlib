@@ -195,6 +195,8 @@ Nothing is moved or deleted for a warning; the user has to look after it.
 
 `host` runs until the server ends. It holds a lock that the system frees however it ends, owns the console of Java, and stops the server properly on `SIGTERM`, `SIGINT` and `SIGHUP`; if that takes over a minute it uses force. On Windows a process without a console gets no such signals.
 
+The console is UTF-8 on every system: Java starts with `-Dfile.encoding=UTF-8` and the same for `stdin`, `stdout` and `stderr`. `jvm_args` come after them.
+
 | `ServerState` | |
 |---|---|
 | `Starting` | Until `Done (` in the log, or before another start after a crash |

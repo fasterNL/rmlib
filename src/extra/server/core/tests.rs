@@ -427,6 +427,10 @@ async fn a_core_is_installed_once_and_stays() {
         [
             "-Xmx4G",
             "-Dlog4j2.formatMsgNoLookups=true",
+            "-Dfile.encoding=UTF-8",
+            "-Dstdin.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
             "-Dterminal.jline=false",
             "-Dterminal.ansi=false",
             "-jar",
@@ -781,6 +785,10 @@ async fn an_old_server_is_not_downloaded_again() {
         [
             "-Xmx4G",
             "-Dlog4j2.formatMsgNoLookups=true",
+            "-Dfile.encoding=UTF-8",
+            "-Dstdin.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
             "-jar",
             "server.jar",
             "nogui"
@@ -928,6 +936,10 @@ async fn a_jar_of_the_users_own_is_run_as_it_is() {
         [
             "-Xmx4G",
             "-Dlog4j2.formatMsgNoLookups=true",
+            "-Dfile.encoding=UTF-8",
+            "-Dstdin.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
             "-Dterminal.jline=false",
             "-Dterminal.ansi=false",
             "-jar",
