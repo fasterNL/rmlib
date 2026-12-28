@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::metadata::{self, Declared, Relation};
 use super::{fabric, maven};
@@ -86,8 +86,8 @@ impl Relation {
     }
 }
 
-fn open(file: &ModFile) -> Option<zip::ZipArchive<BufReader<File>>> {
-    zip::ZipArchive::new(BufReader::new(File::open(&file.path).ok()?)).ok()
+pub(super) fn open(path: &Path) -> Option<zip::ZipArchive<BufReader<File>>> {
+    zip::ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()
 }
 
 /// `platform` are the versions of what is no file, the game and the loader.
@@ -102,7 +102,7 @@ pub(crate) fn conflicts(
     }
     let read: Vec<(&ModFile, Declared)> = files
         .iter()
-        .filter_map(|file| Some((file, metadata::read(&mut open(file)?, loader)?)))
+        .filter_map(|file| Some((file, metadata::read(&mut open(&file.path)?, loader)?)))
         .collect();
     let mut present: HashMap<&str, Vec<Present<'_>>> = HashMap::new();
     for (id, version) in platform {
@@ -207,7 +207,7 @@ fn packed_mods(
     let mut found = HashMap::new();
     for (file, declared) in read {
         if !declared.nested.is_empty()
-            && let Some(mut zip) = open(file)
+            && let Some(mut zip) = open(&file.path)
         {
             collect(&mut zip, &declared.nested, loader, 1, &mut found);
         }

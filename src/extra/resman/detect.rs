@@ -6,6 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 const MANIFEST_LIMIT: u64 = 256 * 1024;
+const PACK_LIMIT: u64 = 16 << 20;
 const MAX_ENTRIES: usize = 1_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,7 +89,7 @@ fn of_zip(path: &Path) -> Option<Vec<FileKind>> {
     if main_class(&mut zip).is_some_and(|main| is_server(&main)) {
         found.push(FileKind::ServerJar);
     }
-    if has("modrinth.index.json") {
+    if has("modrinth.index.json") || is_curseforge(&mut zip) {
         found.push(FileKind::Modpack);
     }
     if found.is_empty() {
@@ -110,6 +111,15 @@ fn of_zip(path: &Path) -> Option<Vec<FileKind>> {
         }
     }
     Some(found)
+}
+
+/// Mods and packs can have a `manifest.json` of their own.
+fn is_curseforge(zip: &mut zip::ZipArchive<File>) -> bool {
+    let Ok(entry) = zip.by_name("manifest.json") else {
+        return false;
+    };
+    let manifest: Option<serde_json::Value> = serde_json::from_reader(entry.take(PACK_LIMIT)).ok();
+    manifest.is_some_and(|m| m["manifestType"] == "minecraftModpack")
 }
 
 fn main_class(zip: &mut zip::ZipArchive<File>) -> Option<String> {
@@ -228,6 +238,9 @@ mod tests {
             assert!(kinds(&[("META-INF/MANIFEST.MF", &manifest)]).is_empty());
         }
         assert_eq!(of(&["modrinth.index.json", "overrides/x"]), [Modpack]);
+        let curseforge = r#"{"manifestType": "minecraftModpack"}"#;
+        assert_eq!(kinds(&[("manifest.json", curseforge)]), [Modpack]);
+        assert!(kinds(&[("manifest.json", "{}")]).is_empty());
         assert_eq!(of(&["pack.mcmeta", "assets/a/x"]), [Resourcepack]);
         assert_eq!(of(&["pack.mcmeta", "data/a/x"]), [Datapack]);
         assert_eq!(

@@ -144,6 +144,15 @@ pub(crate) fn spawn_argv(
     spawn_argv_with_keepalive(argv, dir, &[], false, output(capture_output), None)
 }
 
+/// A key of the launcher is not for the mods of the game.
+pub(crate) fn java_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg_attr(not(feature = "curseforge"), allow(unused_mut))]
+    let mut command = Command::new(program);
+    #[cfg(feature = "curseforge")]
+    command.env_remove(crate::extra::curseforge::KEY_VARIABLE);
+    command
+}
+
 fn spawn_argv_with_keepalive(
     argv: &[String],
     dir: &Path,
@@ -156,7 +165,7 @@ fn spawn_argv_with_keepalive(
         .split_first()
         .ok_or_else(|| "empty command".to_string())?;
 
-    let mut command = Command::new(program);
+    let mut command = java_command(program);
     command
         .args(args)
         .current_dir(dir)
@@ -333,6 +342,14 @@ async fn forward_lines<R: AsyncRead + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "curseforge")]
+    #[test]
+    fn the_game_does_not_get_the_key_of_the_launcher() {
+        let command = java_command("java");
+        let mut changed = command.as_std().get_envs();
+        assert!(changed.any(|(name, value)| name == "CURSEFORGE_API_KEY" && value.is_none()));
+    }
 
     fn shell(script: &str) -> Vec<String> {
         if cfg!(windows) {

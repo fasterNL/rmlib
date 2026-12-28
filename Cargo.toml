@@ -44,7 +44,7 @@ libc = { version = "0.2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 aes-gcm = { version = "0.11", optional = true }
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"], optional = true }
 
 [dev-dependencies]
 aes-gcm = "0.11"
@@ -61,7 +61,7 @@ harness = false
 required-features = ["server"]
 
 [features]
-default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "discord", "forge"]
+default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "discord", "forge", "curseforge"]
 core = ["dep:libc", "dep:windows-sys", "dep:secret-service", "dep:base64"]
 ely = [
     "core",
@@ -81,6 +81,7 @@ neoforge = ["core"]
 forge = ["core"]
 profiles = ["core"]
 modrinth = ["core"]
+curseforge = ["core"]
 instances = ["profiles"]
 resman = ["core"]
 resman-mods = ["resman"]

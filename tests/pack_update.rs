@@ -727,7 +727,7 @@ fn an_instance_that_cannot_be_updated_is_refused() {
     assert!(matches!(error, PackError::NoRecord(_)), "{error}");
     f.set(
         "rml-pack.json",
-        r#"{"schema":2,"sha1":"","dependencies":{},"files":[],"overrides":{}}"#,
+        r#"{"schema":3,"sha1":"","dependencies":{},"files":[],"overrides":{}}"#,
     );
     let error = f.repair(None, &[]).unwrap_err();
     assert!(error.to_string().contains("newer"), "{error}");
@@ -1123,6 +1123,29 @@ fn a_linked_folder_is_kept_and_never_written_through() {
     assert!(repair.added.is_empty(), "{:?}", repair.added);
     assert!(kept(&repair).contains(&("config/same.toml", KeptReason::Linked)));
     assert!(read("config/same.toml").is_none());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_linked_file_that_cannot_be_read_does_not_stop_a_repair() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = fixture("pack_linked_open");
+    f.import(f.first(), &[]);
+    let (config, shared) = (f.dir.join("config"), f.tmp.join("shared"));
+    fs::rename(&config, &shared).unwrap();
+    // Unlike a symbolic link, a junction needs no rights
+    let mut link = std::process::Command::new("cmd");
+    let plain = |path: &Path| path.to_string_lossy().replace('/', "\\");
+    link.args(["/C", "mklink", "/J", &plain(&config), &plain(&shared)]);
+    assert!(link.output().unwrap().status.success());
+    let mut alone = fs::OpenOptions::new();
+    let open = alone
+        .read(true)
+        .share_mode(0)
+        .open(shared.join("same.toml"));
+    let plan = f.repair(None, &[]).unwrap();
+    assert_eq!(kept(&plan), [("config/same.toml", KeptReason::Linked)]);
+    drop(open.unwrap());
 }
 
 #[test]

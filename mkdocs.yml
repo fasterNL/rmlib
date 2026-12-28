@@ -62,6 +62,7 @@ nav:
       - Server: pages/extra/server.md
       - Discord: pages/extra/discord.md
       - Modrinth: pages/extra/modrinth.md
+      - CurseForge: pages/extra/curseforge.md
       - resman: pages/extra/resman.md
       - resman::mods: pages/extra/resman-mods.md
       - resman::resourcepacks: pages/extra/resman-resourcepacks.md

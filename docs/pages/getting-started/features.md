@@ -19,7 +19,7 @@ core
 ffi           (independent of area features)
 ```
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-plugins", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "server", "discord"]`.
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "curseforge", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-plugins", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "server", "discord"]`.
 
 ## `core`
 
@@ -61,7 +61,7 @@ Saved account profiles for Ely.by and Microsoft accounts. Implies `core`.
 
 ### `instances`
 
-Named instances: a game directory per name with its own `rml.json`, installed and started on demand. Implies `profiles`. The loader parts need `fabric` / `quilt` / `neoforge` / `forge`, modpack import needs `modrinth`. See [instances](../extra/instances.md).
+Named instances: a game directory per name with its own `rml.json`, installed and started on demand. Implies `profiles`. The loader parts need `fabric` / `quilt` / `neoforge` / `forge`, modpack import needs `modrinth`, for packs of CurseForge also `curseforge`. See [instances](../extra/instances.md).
 
 ### `server`
 
@@ -74,6 +74,10 @@ Shows in the Discord profile what a player is doing: installing, in a world or o
 ### `modrinth`
 
 Modrinth API v2 client: search, project/version metadata, users, tags, dependencies and content installation. Implies `core`.
+
+### `curseforge`
+
+CurseForge API client: search, project and file metadata, fingerprints and content installation. The launcher passes its own API key. Implies `core`. With `modrinth` and `instances` it also adds modpacks and upgrades from CurseForge. See [curseforge](../extra/curseforge.md).
 
 ### `resman` / `resman-mods` / `resman-resourcepacks` / `resman-plugins` / `resman-shaders` / `resman-worlds` / `resman-screenshots` / `resman-servers`
 
@@ -132,7 +136,7 @@ The crate always sets `crate-type = ["rlib", "cdylib"]`, so `librmlib.so` / `.dy
 ## Cross-feature interaction
 
 - The launch flags `ely: bool` and `betafix: bool` in `core::run` are **runtime flags**, not a compile-time dependency on `extra::ely`. You can build with only `core` and still pass `ely: true` — the launcher will inject `-javaagent:authlib-injector.jar=ely.by` if the JAR exists.
-- `available_modules()` reports the enabled areas (`core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord`) — see [Core API](../lib.md).
+- `available_modules()` reports the enabled areas (`core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `curseforge`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord`) — see [Core API](../lib.md).
 - `ffi` exports for an area are gated with that area's feature. Building `--features "core ffi"` produces a `.so` without `rmlib_fabric_*` / `rmlib_quilt_*` / `rmlib_neoforge_*` / `rmlib_forge_*` / `rmlib_ely_*`.
 
 ## Inter-feature conflicts
@@ -147,9 +151,9 @@ There are none: area features are additive, and `ffi` can be combined with any s
 | Launcher with mod loaders | `core`, `fabric`, `quilt`, `neoforge`, `forge` |
 | Launcher with Ely.by auth | `core`, `ely` |
 | Launcher with saved account profiles | `core`, `profiles` |
-| Full featured launcher | `core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord` (default) |
+| Full featured launcher | `core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `curseforge`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord` (default) |
 | Shared library for other languages (vanilla only) | `core`, `ffi` |
-| Shared library for other languages (full) | `core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord`, `ffi` |
+| Shared library for other languages (full) | `core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`, `profiles`, `modrinth`, `curseforge`, `instances`, `resman`, `resman-mods`, `resman-resourcepacks`, `resman-plugins`, `resman-shaders`, `resman-worlds`, `resman-screenshots`, `resman-servers`, `server`, `discord`, `ffi` |
 
 ## See also
 

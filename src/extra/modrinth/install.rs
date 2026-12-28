@@ -396,27 +396,12 @@ fn resolve_conflict(
         return Ok((path.to_path_buf(), name));
     }
 
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".to_string());
-    let ext = path
-        .extension()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    for i in 1..1000 {
-        let candidate = if ext.is_empty() {
-            path.with_file_name(format!("{stem} ({i})"))
-        } else {
-            path.with_file_name(format!("{stem} ({i}).{ext}"))
-        };
-        if !candidate.exists() {
-            let name = candidate
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            return Ok((candidate, name));
-        }
+    if let Some(candidate) = crate::extra::content::free_name(path) {
+        let name = candidate
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return Ok((candidate, name));
     }
     Err(ModrinthError::InvalidArgument(format!(
         "could not resolve filename conflict for {}",
@@ -606,9 +591,9 @@ impl PackJob {
 /// Runs at most [`MRPACK_CONCURRENCY`] downloads; the first failure stops the rest.
 pub(crate) async fn download_pack(
     jobs: Vec<PackJob>,
+    policy: &Policy,
     on_progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> Result<(), ModrinthError> {
-    let policy = Policy::default();
     let total = jobs.len();
     let mut done = 0;
     let mut jobs = jobs.into_iter();
@@ -661,27 +646,30 @@ pub struct MrpackFile {
 // A small archive can unpack into gigabytes
 const MAX_MANIFEST_SIZE: u64 = 8 * 1024 * 1024;
 
-type PackArchive = zip::ZipArchive<std::fs::File>;
+const MRPACK_MANIFEST: &str = "modrinth.index.json";
+
+pub(crate) type PackArchive = zip::ZipArchive<std::fs::File>;
 
 fn zip_error(error: zip::result::ZipError) -> ModrinthError {
     ModrinthError::InvalidArgument(error.to_string())
 }
 
-fn open_pack<T: serde::de::DeserializeOwned>(
+pub(crate) fn open_pack<T: serde::de::DeserializeOwned>(
     archive: &Path,
+    name: &str,
 ) -> Result<(PackArchive, T), ModrinthError> {
     use std::io::Read;
 
     let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?).map_err(zip_error)?;
     let mut manifest = Vec::new();
-    zip.by_name("modrinth.index.json")
-        .map_err(|e| ModrinthError::InvalidArgument(format!("missing modrinth.index.json: {e}")))?
+    zip.by_name(name)
+        .map_err(|e| ModrinthError::InvalidArgument(format!("missing {name}: {e}")))?
         .take(MAX_MANIFEST_SIZE + 1)
         .read_to_end(&mut manifest)?;
     if manifest.len() as u64 > MAX_MANIFEST_SIZE {
-        return Err(ModrinthError::InvalidArgument(
-            "modrinth.index.json is over 8 MiB".to_string(),
-        ));
+        return Err(ModrinthError::InvalidArgument(format!(
+            "{name} is over 8 MiB"
+        )));
     }
     let manifest = serde_json::from_slice(&manifest)?;
     Ok((zip, manifest))
@@ -689,14 +677,14 @@ fn open_pack<T: serde::de::DeserializeOwned>(
 
 /// Reads the manifest of an `.mrpack` without downloading or writing anything.
 pub fn read_mrpack_info(archive: &Path) -> Result<MrpackInfo, ModrinthError> {
-    Ok(open_pack(archive)?.1)
+    Ok(open_pack(archive, MRPACK_MANIFEST)?.1)
 }
 
 /// The files an `.mrpack` downloads for the client, without those inside the archive.
 /// Downloads and writes nothing.
 pub fn read_mrpack_files(archive: &Path) -> Result<Vec<MrpackFile>, ModrinthError> {
     side_files(
-        open_pack::<PackManifest>(archive)?.1.files,
+        open_pack::<PackManifest>(archive, MRPACK_MANIFEST)?.1.files,
         PackSide::Client,
         &[],
     )
@@ -705,7 +693,7 @@ pub fn read_mrpack_files(archive: &Path) -> Result<Vec<MrpackFile>, ModrinthErro
 /// Paths of the manifest that are left out on the client.
 #[cfg(feature = "instances")]
 pub(crate) fn server_only_files(archive: &Path) -> Result<Vec<String>, ModrinthError> {
-    let files = open_pack::<PackManifest>(archive)?.1.files;
+    let files = open_pack::<PackManifest>(archive, MRPACK_MANIFEST)?.1.files;
     Ok(files
         .into_iter()
         .filter(|file| {
@@ -742,7 +730,7 @@ pub(crate) struct Pack {
 
 impl Pack {
     pub fn open(archive: &Path, side: PackSide, reserved: &[&str]) -> Result<Self, ModrinthError> {
-        let (mut archive, manifest) = open_pack::<PackManifest>(archive)?;
+        let (archive, manifest) = open_pack::<PackManifest>(archive, MRPACK_MANIFEST)?;
         let files = side_files(manifest.files, side, reserved)?;
         let common = safe_path(manifest.overrides.as_deref().unwrap_or("overrides"))?;
         let own = PathBuf::from(match side {
@@ -755,6 +743,17 @@ impl Pack {
         if common != own {
             prefixes.push(&own);
         }
+        Self::with_overrides(archive, manifest.info, files, &prefixes, reserved)
+    }
+
+    /// `prefixes` are the folders with the overrides.
+    pub fn with_overrides(
+        mut archive: PackArchive,
+        info: MrpackInfo,
+        files: Vec<MrpackFile>,
+        prefixes: &[&PathBuf],
+        reserved: &[&str],
+    ) -> Result<Self, ModrinthError> {
         let mut overrides = Vec::new();
         for prefix in prefixes {
             for index in 0..archive.len() {
@@ -780,7 +779,7 @@ impl Pack {
         }
         Ok(Self {
             archive,
-            info: manifest.info,
+            info,
             files,
             overrides,
         })
@@ -830,14 +829,14 @@ struct PackEnv {
     server: Option<String>,
 }
 
-fn safe_path(raw: &str) -> Result<PathBuf, ModrinthError> {
+pub(crate) fn safe_path(raw: &str) -> Result<PathBuf, ModrinthError> {
     let p = Path::new(raw);
     if p.as_os_str().is_empty()
         || p.components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
     {
         return Err(ModrinthError::InvalidArgument(format!(
-            "unsafe mrpack path: {raw}"
+            "unsafe path in the pack: {raw}"
         )));
     }
     Ok(p.to_path_buf())
@@ -958,7 +957,7 @@ pub async fn install_mrpack_without(
 ) -> Result<Vec<PathBuf>, ModrinthError> {
     let mut pack = Pack::open(archive, PackSide::Client, &[])?;
     skip_files(&mut pack.files, skip)?;
-    install_pack(pack, game_dir, &on_progress).await
+    install_pack(pack, game_dir, &Policy::default(), &on_progress).await
 }
 
 /// [`install_mrpack_with`] for one side. A pack with a path that begins with a
@@ -971,12 +970,14 @@ pub(crate) async fn install_side(
     reserved: &[&str],
     on_progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> Result<Vec<PathBuf>, ModrinthError> {
-    install_pack(Pack::open(archive, side, reserved)?, game_dir, on_progress).await
+    let pack = Pack::open(archive, side, reserved)?;
+    install_pack(pack, game_dir, &Policy::default(), on_progress).await
 }
 
-async fn install_pack(
+pub(crate) async fn install_pack(
     mut pack: Pack,
     game_dir: &Path,
+    policy: &Policy,
     on_progress: &(dyn Fn(usize, usize) + Send + Sync),
 ) -> Result<Vec<PathBuf>, ModrinthError> {
     let mut needed = Needed::default();
@@ -996,7 +997,7 @@ async fn install_pack(
     }
     needed.check()?;
 
-    download_pack(jobs, on_progress).await?;
+    download_pack(jobs, policy, on_progress).await?;
 
     for entry in overrides {
         let target = game_dir.join(&entry.path);

@@ -53,11 +53,11 @@ fn numbers(minecraft: &str) -> Option<Vec<u32>> {
     minecraft.split('.').map(|part| part.parse().ok()).collect()
 }
 
-fn is_later(version: &Version, minecraft: &str) -> bool {
+pub(in crate::extra::instances) fn is_later<S: AsRef<str>>(theirs: &[S], minecraft: &str) -> bool {
     let Some(ours) = numbers(minecraft) else {
         return false;
     };
-    let theirs: Option<Vec<_>> = version.game_versions.iter().map(|v| numbers(v)).collect();
+    let theirs: Option<Vec<_>> = theirs.iter().map(|v| numbers(v.as_ref())).collect();
     theirs.is_some_and(|theirs| !theirs.is_empty() && theirs.iter().all(|v| *v > ours))
 }
 
@@ -233,7 +233,7 @@ async fn look_up(
             current: current.clone(),
             minecraft: minecraft.to_string(),
             update: update.filter(|version| newer(&version)),
-            later_minecraft: later.filter(|version| is_later(version, minecraft)),
+            later_minecraft: later.filter(|version| is_later(&version.game_versions, minecraft)),
         };
         out.insert(one.name.clone(), updates);
     }
@@ -245,7 +245,7 @@ impl Instances {
         let instance = self.get(name)?;
         let (record, _) = Record::read(name, &instance.dir)?;
         let is_hash = record.sha1.len() == 40 && record.sha1.bytes().all(|b| b.is_ascii_hexdigit());
-        if !is_hash {
+        if !is_hash || record.fingerprint.is_some() {
             return Err(PackError::NotOnModrinth(name.to_string()));
         }
         Ok(Installed {
@@ -310,11 +310,7 @@ mod tests {
             (&["26.3"], "26w14a", false),
             (&[], "26.2", false),
         ] {
-            let version = Version {
-                game_versions: theirs.iter().map(|v| v.to_string()).collect(),
-                ..Default::default()
-            };
-            assert_eq!(is_later(&version, ours), later, "{theirs:?} {ours}");
+            assert_eq!(is_later(theirs, ours), later, "{theirs:?} {ours}");
         }
     }
 }
