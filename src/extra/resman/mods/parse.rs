@@ -442,7 +442,10 @@ fn fill_neoforge<R: Read + std::io::Seek>(
     };
     info.id = get("modId");
     info.name = get("displayName");
-    info.version = get("version");
+    info.version = match first.get("version").and_then(|v| v.as_str()) {
+        Some("${file.jarVersion}") => jar_version(zip),
+        _ => get("version"),
+    };
     info.description = get("description");
     let authors = get("authors");
     if let Some(a) = authors {
@@ -512,50 +515,31 @@ fn fill_neoforge<R: Read + std::io::Seek>(
     if info.minecraft.is_none() {
         info.minecraft = infer_mc(info.version.as_ref(), &info.filename);
     }
-    // Last: the version of the JAR does not tell that of Minecraft
-    if first.get("version").and_then(|v| v.as_str()) == Some("${file.jarVersion}") {
-        info.version = jar_version(zip);
-    }
     Ok(())
 }
 
 pub(crate) fn infer_mc(version: Option<&String>, filename: &str) -> Option<Vec<String>> {
-    let mut candidates: Vec<&str> = Vec::new();
-    if let Some(v) = version {
-        candidates.push(v.as_str());
-    }
-    candidates.push(filename);
-
-    let mut mark = None;
-    let mut lead = None;
-    for c in &candidates {
-        if mark.is_none() {
-            mark = extract_mc_marker(c);
-        }
-        if lead.is_none() {
-            lead = extract_leading(c);
-        }
-    }
-    mark.or(lead).map(|s| vec![s])
+    version
+        .and_then(|v| extract_mc_marker(v))
+        .or_else(|| extract_mc_marker(filename))
+        // At the start of `version` is that of the mod
+        .or_else(|| extract_leading(filename))
+        .map(|s| vec![s])
 }
 
 fn extract_mc_marker(s: &str) -> Option<String> {
     let idx = s.find("+mc")?;
-    let rest = &s[idx + 3..];
-    let v: String = rest
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    if v.is_empty() { None } else { Some(v) }
+    let v = version_at_start(&s[idx + 3..]);
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// Without the dot of a file extension after it.
+fn version_at_start(s: &str) -> &str {
+    let end = s.find(|c: char| !c.is_ascii_digit() && c != '.');
+    s[..end.unwrap_or(s.len())].trim_end_matches('.')
 }
 
 fn extract_leading(s: &str) -> Option<String> {
-    let v: String = s
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    if v.is_empty() || !v.contains('.') {
-        return None;
-    }
-    Some(v)
+    let v = version_at_start(s);
+    v.contains('.').then(|| v.to_string())
 }

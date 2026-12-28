@@ -18,15 +18,17 @@ pub async fn info_priority(
                     return Ok(Some(info));
                 }
             }
-            Source::Modrinth => {
-                if let Some(mut info) = try_modrinth(path).await {
+            Source::Modrinth => match try_modrinth(path).await {
+                Ok(Some(mut info)) => {
                     if local_allowed && let Ok(local) = super::info::info_from_file(path) {
                         prefer_local(&mut info, &local);
                         fill_missing(&mut info, &local);
                     }
                     return Ok(Some(info));
                 }
-            }
+                Err(error) if !local_allowed => return Err(RpError::Modrinth(error)),
+                _ => {}
+            },
         }
     }
 
@@ -108,11 +110,12 @@ fn fallback_fields(path: &Path, fields: &[Field]) -> Result<ResourcepackInfo, Rp
 }
 
 #[cfg(feature = "modrinth")]
-async fn try_modrinth(path: &Path) -> Option<ResourcepackInfo> {
-    let hash = crate::extra::modrinth::hash::sha1_file(path).ok()?;
-    let project = crate::extra::modrinth::project::get_project_by_hash(&hash)
-        .await
-        .ok()?;
+async fn try_modrinth(path: &Path) -> Result<Option<ResourcepackInfo>, String> {
+    let hash = crate::extra::modrinth::hash::sha1_file(path).map_err(|e| e.to_string())?;
+    let project = crate::extra::modrinth::project::get_project_by_hash(&hash).await;
+    let Some(project) = crate::extra::resman::known(project)? else {
+        return Ok(None);
+    };
     let filename = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -124,7 +127,7 @@ async fn try_modrinth(path: &Path) -> Option<ResourcepackInfo> {
         .to_string();
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
 
-    Some(ResourcepackInfo {
+    Ok(Some(ResourcepackInfo {
         path: path.to_path_buf(),
         filename: stem,
         enabled,
@@ -134,10 +137,10 @@ async fn try_modrinth(path: &Path) -> Option<ResourcepackInfo> {
         pack_format: None,
         supported_formats: None,
         icon: None,
-    })
+    }))
 }
 
 #[cfg(not(feature = "modrinth"))]
-async fn try_modrinth(_path: &Path) -> Option<ResourcepackInfo> {
-    None
+async fn try_modrinth(_path: &Path) -> Result<Option<ResourcepackInfo>, String> {
+    Ok(None)
 }

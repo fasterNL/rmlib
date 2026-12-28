@@ -616,11 +616,30 @@ fn placeholders_in_mods_toml_are_not_shown() {
     let manifest = "Manifest-Version: 1.0\r\nImplementation-Version: 3.4.5\r\n";
     let known = info("${file.jarVersion}", manifest);
     assert_eq!(known.version.as_deref(), Some("3.4.5"));
-    // That is not a version of Minecraft
     assert_eq!((known.minecraft, known.description), (None, None));
     let unknown = [("${file.jarVersion}", ""), ("${version}", manifest)];
     for (version, manifest) in unknown {
         assert_eq!(info(version, manifest).version, None);
+    }
+}
+
+#[test]
+fn the_version_of_a_mod_is_not_that_of_minecraft() {
+    let home = TempDir::new("rm_guess");
+    let _guard = HomeGuard::new(home.path());
+    for (file, version, minecraft) in [
+        ("own.jar", "1.2.3", None),
+        ("own.jar", "1.2.3+mc1.21.1", Some("1.21.1")),
+        ("own-1.0+mc1.20.jar", "1.2.3", Some("1.20")),
+        ("1.21.1-0.6.0.jar", "0.6.0", Some("1.21.1")),
+        ("1.21.jar", "0.6.0", Some("1.21")),
+    ] {
+        let path = home.join(file);
+        let json = format!(r#"{{"id":"own","version":"{version}"}}"#);
+        write_zip(&path, &[("fabric.mod.json", json.as_bytes())]);
+        let found = info_from_file(&path).unwrap().minecraft;
+        let expected = minecraft.map(|version| vec![version.to_string()]);
+        assert_eq!(found, expected, "{file} {version}");
     }
 }
 

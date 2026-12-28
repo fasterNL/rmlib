@@ -18,15 +18,17 @@ pub async fn info_priority(
                     return Ok(Some(info));
                 }
             }
-            Source::Modrinth => {
-                if let Some(mut info) = try_modrinth(path).await {
+            Source::Modrinth => match try_modrinth(path).await {
+                Ok(Some(mut info)) => {
                     if local_allowed && let Ok(local) = super::info::info_from_file(path) {
                         prefer_local_for_identity(&mut info, &local);
                         fill_missing(&mut info, &local);
                     }
                     return Ok(Some(info));
                 }
-            }
+                Err(error) if !local_allowed => return Err(ModError::Modrinth(error)),
+                _ => {}
+            },
         }
     }
 
@@ -117,10 +119,17 @@ fn fallback_fields(path: &Path, fields: &[Field]) -> Result<ModInfo, ModError> {
 }
 
 #[cfg(feature = "modrinth")]
-async fn try_modrinth(path: &Path) -> Option<ModInfo> {
+async fn try_modrinth(path: &Path) -> Result<Option<ModInfo>, String> {
     use crate::extra::modrinth as mr;
+    use crate::extra::resman::known;
 
-    let hash = mr::hash::sha1_file(path).ok()?;
+    let hash = mr::hash::sha1_file(path).map_err(|e| e.to_string())?;
+    let Some(version) = known(mr::version::get_version_by_hash(&hash).await)? else {
+        return Ok(None);
+    };
+    let Some(project) = known(mr::project::get_project(&version.project_id).await)? else {
+        return Ok(None);
+    };
 
     let filename = path
         .file_name()
@@ -133,37 +142,23 @@ async fn try_modrinth(path: &Path) -> Option<ModInfo> {
         .to_string();
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
 
-    let version = mr::version::get_version_by_hash(&hash).await.ok();
+    let minecraft = Some(version.game_versions).filter(|v| !v.is_empty());
+    let loader = version.loaders.first().and_then(|l| match l.as_str() {
+        "fabric" => Some(super::dto::ModLoader::Fabric),
+        "quilt" => Some(super::dto::ModLoader::Quilt),
+        "neoforge" => Some(super::dto::ModLoader::NeoForge),
+        "forge" => Some(super::dto::ModLoader::Forge),
+        _ => None,
+    });
 
-    let project = match version.as_ref() {
-        Some(v) => mr::project::get_project(&v.project_id).await.ok(),
-        None => None,
-    }?;
-
-    let version_number = version.as_ref().map(|v| v.version_number.clone());
-    let minecraft = version
-        .as_ref()
-        .map(|v| v.game_versions.clone())
-        .filter(|v| !v.is_empty());
-    let loader = version
-        .as_ref()
-        .and_then(|v| v.loaders.first())
-        .and_then(|l| match l.as_str() {
-            "fabric" => Some(super::dto::ModLoader::Fabric),
-            "quilt" => Some(super::dto::ModLoader::Quilt),
-            "neoforge" => Some(super::dto::ModLoader::NeoForge),
-            "forge" => Some(super::dto::ModLoader::Forge),
-            _ => None,
-        });
-
-    Some(ModInfo {
+    Ok(Some(ModInfo {
         path: path.to_path_buf(),
         filename: stem,
         enabled,
         size,
         id: Some(project.slug),
         name: Some(project.title),
-        version: version_number,
+        version: Some(version.version_number),
         description: Some(project.description),
         authors: None,
         license: project.license.map(|l| l.name),
@@ -171,10 +166,10 @@ async fn try_modrinth(path: &Path) -> Option<ModInfo> {
         loader,
         icon: None,
         dependencies: Vec::new(),
-    })
+    }))
 }
 
 #[cfg(not(feature = "modrinth"))]
-async fn try_modrinth(_path: &Path) -> Option<ModInfo> {
-    None
+async fn try_modrinth(_path: &Path) -> Result<Option<ModInfo>, String> {
+    Ok(None)
 }

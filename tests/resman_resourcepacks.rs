@@ -198,6 +198,8 @@ fn every_form_of_a_description_is_read() {
     let _guard = HomeGuard::new(home.path());
     let forms = [
         (r#""plain""#, Some("plain")),
+        (r#""§6Gold §lpack""#, Some("Gold pack")),
+        (r#"{"text":"§6Gold"}"#, Some("Gold")),
         (
             r#"{"text":"Red ","color":"red","extra":[{"text":"pack"},"!"]}"#,
             Some("Red pack!"),

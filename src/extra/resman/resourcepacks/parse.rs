@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::dto::ResourcepackInfo;
 use super::error::RpError;
 use super::icon::save_icon;
+use crate::core::terminal::without_colours;
 use crate::extra::resman::archive::{parse_json, read_entry};
 
 /// The plain text of a text component: a string, a list of components, or an object
@@ -58,7 +59,7 @@ pub(crate) fn analyze_zip(path: &Path) -> Result<ResourcepackInfo, RpError> {
     let description = pack
         .and_then(|p| p.get("description"))
         .filter(|d| !d.is_null())
-        .map(component_text);
+        .map(|d| without_colours(&component_text(d)).into_owned());
 
     let read_u64 = |key: &str| {
         let format = pack?.get(key)?;

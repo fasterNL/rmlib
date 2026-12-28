@@ -73,7 +73,7 @@ Returns `RpError::NotFound` for a missing file and `RpError::InvalidArgument` wh
 
 Both are supported. A format may also be written as `[84, 0]`: only its first number is taken. `ResourcepackInfo::pack_format` is taken from `pack_format`, falling back to `min_format`, then `max_format`. When `supported_formats` is absent but `min_format` / `max_format` are present, a `{"min_inclusive": ..., "max_inclusive": ...}` object is synthesised, so table output still shows a range.
 
-`description` may be a string or a text component. Of a component only the text is taken, without its colors; one that is translated gives its `fallback`, or else its key.
+`description` may be a string or a text component. Of a component only the text is taken, without its colors; one that is translated gives its `fallback`, or else its key. Color codes such as `§6` are removed.
 
 ## Sources, priority and fallback
 
@@ -129,7 +129,7 @@ The first source that resolves the file wins.
 
 With **`modrinth,local`**, fields present in the local ZIP (`description`, `pack_format`, `supported_formats`, `icon`) take precedence over Modrinth's, and Modrinth fills whatever the ZIP lacks.
 
-With **`modrinth` alone**, nothing is filled from the local file, and if Modrinth has no match the local file is not consulted.
+With **`modrinth` alone**, nothing is filled from the local file, and if Modrinth has no match the local file is not consulted. If Modrinth does not answer, `RpError::Modrinth` is returned; with `local` beside it, the local information is.
 
 When no source resolves a file, `FallbackPolicy` applies:
 

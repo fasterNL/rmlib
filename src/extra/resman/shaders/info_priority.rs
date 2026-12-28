@@ -17,11 +17,13 @@ pub async fn info_priority(
                     return Ok(Some(i));
                 }
             }
-            Source::Modrinth => {
-                if let Some(i) = try_modrinth(path).await {
-                    return Ok(Some(i));
+            Source::Modrinth => match try_modrinth(path).await {
+                Ok(Some(i)) => return Ok(Some(i)),
+                Err(e) if !priority.sources().contains(&Source::Local) => {
+                    return Err(ShaderError::Modrinth(e));
                 }
-            }
+                _ => {}
+            },
         }
     }
     match fallback {
@@ -30,20 +32,21 @@ pub async fn info_priority(
     }
 }
 #[cfg(feature = "modrinth")]
-async fn try_modrinth(path: &Path) -> Option<ShaderInfo> {
+async fn try_modrinth(path: &Path) -> Result<Option<ShaderInfo>, String> {
     if !path.is_file() {
-        return None;
+        return Ok(None);
     }
-    let hash = crate::extra::modrinth::hash::sha1_file(path).ok()?;
-    let p = crate::extra::modrinth::project::get_project_by_hash(&hash)
-        .await
-        .ok()?;
-    let mut i = info_from_path(path).ok()?;
+    let hash = crate::extra::modrinth::hash::sha1_file(path).map_err(|e| e.to_string())?;
+    let p = crate::extra::modrinth::project::get_project_by_hash(&hash).await;
+    let Some(p) = crate::extra::resman::known(p)? else {
+        return Ok(None);
+    };
+    let mut i = info_from_path(path).map_err(|e| e.to_string())?;
     i.id = Some(p.slug);
     i.description = Some(p.description);
-    Some(i)
+    Ok(Some(i))
 }
 #[cfg(not(feature = "modrinth"))]
-async fn try_modrinth(_path: &Path) -> Option<ShaderInfo> {
-    None
+async fn try_modrinth(_path: &Path) -> Result<Option<ShaderInfo>, String> {
+    Ok(None)
 }

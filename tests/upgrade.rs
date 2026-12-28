@@ -1012,6 +1012,23 @@ fn a_mod_is_installed_with_all_that_it_needs_or_not() {
 }
 
 #[test]
+fn a_silent_modrinth_is_not_an_unknown_file() {
+    use rmlib::extra::resman::mods::{FallbackPolicy, ModError, Priority, scan_priority_dir};
+
+    let f = fixture("up_silent");
+    let scan = |priority: &str| {
+        let priority = Priority::parse(priority).unwrap();
+        let found = scan_priority_dir(&f.mods, &priority, &FallbackPolicy::Placeholder);
+        block_on(found).map(|mods| mods.into_iter().map(|m| m.id).collect::<Vec<_>>())
+    };
+    let known = || vec![Some("A".to_string()), Some("B".into()), None];
+    assert_eq!(scan("modrinth").unwrap(), known());
+    f.catalog.lock().unwrap().down = true;
+    assert!(matches!(scan("modrinth"), Err(ModError::Modrinth(_))));
+    assert_eq!(scan("modrinth,local").unwrap(), [None, None, None]);
+}
+
+#[test]
 fn plan_upgrades_checks_every_instance() {
     let tmp = tempfile::tempdir().unwrap();
     let instances = Instances::at(tmp.path().join("instances"));
