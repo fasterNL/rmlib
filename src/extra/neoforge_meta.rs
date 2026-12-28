@@ -7,6 +7,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use roxmltree::Document;
 
+use crate::core::terminal::{decode, sanitize};
 use crate::core::version::ErrorType;
 
 #[cfg(windows)]
@@ -143,7 +144,7 @@ fn run_captured(
         }
         if let InstallerOutput::Stderr = output {
             // Not `eprintln!`: a closed stderr must not stop the reading
-            let _ = std::io::stderr().write_all(&line);
+            let _ = writeln!(std::io::stderr(), "{}", sanitize(&decode(&line)));
         }
         if tail.len() == TAIL_LINES {
             tail.pop_front();

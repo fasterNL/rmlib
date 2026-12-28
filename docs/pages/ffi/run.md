@@ -210,6 +210,7 @@ Same as `rmlib_build_argv` (`logs` is ignored), plus:
 ### Behaviour
 
 - Prints `preparing launch sequence...`, `spawn dir - …`, `spawning java process...`, `instance started successfully! Press Ctrl+C to exit.`, then waits for the process and prints the exit status.
+- Prints the game's stdout and stderr as they come, without escape sequences and control characters.
 - If the command cannot be assembled (a `build_argv` error) or the Java executable (custom or from `PATH`) cannot be spawned, returns `-1`. Message via `rmlib_last_error`.
 - For versions before 1.6 copies their sounds to `<game_path>/resources` first, about 50 MB. Files that already exist are not replaced. `rmlib_build_argv` does not do this.
 - **Blocks** until the game process exits. This can be hours. Do not call it on a UI thread.
