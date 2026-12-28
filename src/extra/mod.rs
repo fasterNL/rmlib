@@ -1,5 +1,7 @@
 #[cfg(any(feature = "instances", feature = "resman-worlds"))]
 mod dir_name;
+#[cfg(feature = "discord")]
+pub mod discord;
 #[cfg(feature = "ely")]
 pub mod ely;
 #[cfg(feature = "fabric")]

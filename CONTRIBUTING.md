@@ -22,9 +22,10 @@ Thanks for your interest in the project!
 - `extra/profiles` (feature `profiles`) — saved account profiles for Ely.by and Microsoft accounts.
 - `extra/modrinth` (feature `modrinth`) — Modrinth API client: search, metadata, installation.
 - `extra/instances` (feature `instances`, implies `profiles`) — named instances: management, install-on-demand, launch, crash analysis (`crash/`).
+- `extra/discord` (feature `discord`, implies `instances` and `resman-worlds`) — what a player is doing, shown in their Discord profile.
 - `extra/resman` (features `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — local content manager for installed mods, resource packs, shader packs and worlds.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -148,6 +149,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::instances` | `docs/pages/extra/instances.md` |
     | `extra::instances` snapshots, upgrades | `docs/pages/extra/instances-snapshots.md` |
     | `extra::instances` export, import, shortcuts, playtime, clean | `docs/pages/extra/instances-tools.md` |
+    | `extra::discord` | `docs/pages/extra/discord.md` |
     | `extra::resman` | `docs/pages/extra/resman.md` |
     | `extra::resman::mods` | `docs/pages/extra/resman-mods.md` |
     | `extra::resman::resourcepacks` | `docs/pages/extra/resman-resourcepacks.md` |
@@ -262,10 +264,11 @@ Questions and suggestions — in Issues.
 - `extra/neoforge` (фича `neoforge`) — NeoForge: список версий и установка.
 - `extra/profiles` (фича `profiles`) — сохранённые профили аккаунтов Ely.by и Microsoft.
 - `extra/instances` (фича `instances`, подразумевает `profiles`) — именованные сборки: управление, доустановка, запуск.
+- `extra/discord` (фича `discord`, подразумевает `instances` и `resman-worlds`) — показ игры в профиле Discord.
 - `extra/modrinth` (фича `modrinth`) — клиент Modrinth API: поиск, метаданные, установка.
 - `extra/resman` (фичи `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — локальный менеджер модов, ресурспаков, шейдеров и миров.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -388,6 +391,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::instances` | `docs/pages/extra/instances.md` |
     | `extra::instances` snapshots, upgrades | `docs/pages/extra/instances-snapshots.md` |
     | `extra::instances` export, import, shortcuts, playtime, clean | `docs/pages/extra/instances-tools.md` |
+    | `extra::discord` | `docs/pages/extra/discord.md` |
     | `extra::resman` | `docs/pages/extra/resman.md` |
     | `extra::resman::mods` | `docs/pages/extra/resman-mods.md` |
     | `extra::resman::resourcepacks` | `docs/pages/extra/resman-resourcepacks.md` |

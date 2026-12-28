@@ -1260,3 +1260,27 @@ fn updates_of_a_pack_are_found_by_its_hash() {
     let error = block_on(f.instances.pack_update("none", VersionType::Release)).unwrap_err();
     assert!(matches!(error, PackError::Instance(_)), "{error}");
 }
+
+#[test]
+fn the_project_of_a_pack_is_found_by_its_hash() {
+    let f = fixture("pack_project");
+    let sha1 = hash::sha1_file(&f.import(f.first(), &[])).unwrap();
+    let answer = |path: &str, answer: Value| {
+        let mut answers = f.answers.lock().unwrap();
+        answers.insert(path.to_string(), answer.to_string().into_bytes());
+    };
+    let project = || block_on(f.instances.pack_project("fun"));
+    let error = project().unwrap_err();
+    assert!(matches!(error, PackError::NotOnModrinth(_)), "{error}");
+    answer(
+        "/version_files",
+        json!({&sha1: {"id": "2", "project_id": "P"}}),
+    );
+    answer(
+        "/project/P",
+        json!({"id": "P", "slug": "fun-pack", "title": "Fun"}),
+    );
+    assert_eq!(project().unwrap().slug, "fun-pack");
+    let error = block_on(f.instances.pack_project("none")).unwrap_err();
+    assert!(matches!(error, PackError::Instance(_)), "{error}");
+}

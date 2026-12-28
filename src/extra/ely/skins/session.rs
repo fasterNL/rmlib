@@ -180,6 +180,9 @@ pub fn delete_session_at(auth_dir: Option<&Path>) -> Result<bool, ElySkinsError>
 #[derive(Clone, Serialize, Deserialize)]
 struct Account {
     name: String,
+    /// Its number on the site, once it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<u64>,
     #[serde(flatten)]
     session: ElySession,
 }
@@ -224,6 +227,7 @@ impl Sites {
             }
             file.accounts.push(Account {
                 name: name.clone(),
+                id: None,
                 session,
             });
             name
@@ -336,9 +340,16 @@ pub fn add_site_at(
         sites.rename(&old, name);
     }
     match sites.file.accounts.iter_mut().find(|a| a.name == name) {
-        Some(account) => account.session = session.clone(),
+        Some(account) => {
+            // A name can be taken by somebody else after a change
+            if account.session != *session {
+                account.id = None;
+            }
+            account.session = session.clone();
+        }
         None => sites.file.accounts.push(Account {
             name: name.into(),
+            id: None,
             session: session.clone(),
         }),
     }
@@ -354,6 +365,27 @@ pub fn name_current_site_at(auth_dir: Option<&Path>, name: &str) -> Result<(), E
     };
     let session = sites.find(current)?.session.clone();
     add_site_at(auth_dir, name, &session).map(drop)
+}
+
+/// The number of the account `name`, as in `https://ely.by/u<number>`, if it was saved.
+pub fn site_id_at(auth_dir: Option<&Path>, name: &str) -> Result<Option<u64>, ElySkinsError> {
+    Ok(Sites::read(auth_dir)?.find(name)?.id)
+}
+
+/// Keep the number [`whoami`](super::ElySkins::whoami) gave for `name`.
+pub fn remember_site_id_at(
+    auth_dir: Option<&Path>,
+    name: &str,
+    id: u64,
+) -> Result<(), ElySkinsError> {
+    let mut sites = Sites::read(auth_dir)?;
+    sites.find(name)?;
+    for account in &mut sites.file.accounts {
+        if account.name == name {
+            account.id = Some(id);
+        }
+    }
+    sites.write(auth_dir)
 }
 
 /// Make the saved account `name` current.
@@ -668,6 +700,25 @@ mod tests {
         assert!(delete_session_at(auth).unwrap());
         assert!(!delete_session_at(auth).unwrap());
         assert_eq!(site_accounts_at(auth).unwrap(), SiteAccounts::default());
+    }
+
+    #[test]
+    fn the_number_of_an_account_is_kept_with_its_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth = Some(dir.path());
+        assert!(site_id_at(auth, "a").is_err());
+        assert!(remember_site_id_at(auth, "a", 7).is_err());
+        add_site_at(auth, "a", &key("1")).unwrap();
+        assert_eq!(site_id_at(auth, "a").unwrap(), None);
+        remember_site_id_at(auth, "a", 7).unwrap();
+        add_site_at(auth, "b", &key("2")).unwrap();
+        // Saved again, and under a new name
+        add_site_at(auth, "a", &key("1")).unwrap();
+        add_site_at(auth, "c", &key("1")).unwrap();
+        assert_eq!(site_id_at(auth, "c").unwrap(), Some(7));
+        assert_eq!(site_id_at(auth, "b").unwrap(), None);
+        add_site_at(auth, "c", &key("3")).unwrap();
+        assert_eq!(site_id_at(auth, "c").unwrap(), None);
     }
 
     #[test]

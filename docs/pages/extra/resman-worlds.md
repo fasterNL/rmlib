@@ -23,6 +23,7 @@ Archives are `<game dir>/rml-backups/worlds/<world>/<id>.zip`, with the world un
 |---|---|
 | `Worlds::at(game_dir)`, `Worlds::of(&instance)`, `Worlds::server(dir)` | `of` needs `instances`; in a server directory the worlds are not in `saves` |
 | `names()`, `list()` | Folders in `saves` with a `level.dat`; `list` adds `WorldInfo`: size, time, lock, backup count |
+| `opened()` | Folder of the world that a running game has open, the one opened last if there are several |
 | `backups(world)`, `backed_up_names()`, `backup_dir(world)` | Newest first. Only archives whose manifest names this world |
 | `backup(world, &BackupOptions)` | Streamed to a temporary file, verified, then renamed without overwriting. `session.lock` is left out; links and special files are listed in `BackupInfo::skipped` |
 | `backup_if_changed(world, &options)` | `None` if the newest readable backup holds the same names, sizes and modification times |
