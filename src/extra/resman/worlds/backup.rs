@@ -299,13 +299,18 @@ impl Worlds {
     }
 
     pub(super) fn tree(&self, world: &Path) -> Result<Tree, WorldError> {
-        Tree::read(world, self.siblings)
+        Tree::read(world, self.siblings, false)
+    }
+
+    /// For a world that may be open.
+    pub(super) fn exact_tree(&self, world: &Path) -> Result<Tree, WorldError> {
+        Tree::read(world, self.siblings, true)
     }
 
     /// Changes with any change of the files of the world.
     #[cfg(feature = "server")]
     pub(crate) fn fingerprint(&self, world: &str) -> Result<String, WorldError> {
-        Ok(self.tree(&self.existing(world)?)?.fingerprint())
+        Ok(self.exact_tree(&self.existing(world)?)?.fingerprint())
     }
 
     fn existing(&self, world: &str) -> Result<PathBuf, WorldError> {
@@ -353,7 +358,7 @@ impl Worlds {
             }
             e => e,
         };
-        let tree = self.tree(&path).map_err(gone)?;
+        let tree = self.exact_tree(&path).map_err(gone)?;
         let dir = self.backup_dir(world)?;
         // No check of free space: the archive is smaller than the world by an unknown
         // amount, so a disk that is really full is told by the write
@@ -381,7 +386,8 @@ impl Worlds {
             if in_use(&path) {
                 return Err(WorldError::InUse(world.to_string()));
             }
-            if self.tree(&path)?.fingerprint() != manifest.fingerprint {
+            let now = self.exact_tree(&path).map_err(gone)?;
+            if now.fingerprint() != manifest.fingerprint {
                 return Err(WorldError::Changed(world.to_string()));
             }
         }

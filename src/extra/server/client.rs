@@ -371,7 +371,8 @@ mod tests {
 
     #[test]
     fn a_question_in_the_last_moment_is_asked_again() {
-        let (_temp, client, _listener) = silent_host(true);
+        let (_temp, client, listener) = silent_host(true);
+        drop(listener);
         let status = client.status();
         assert!(
             matches!(status, Err(ServerError::NotRunning(_))),

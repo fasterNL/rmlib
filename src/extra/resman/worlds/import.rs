@@ -395,7 +395,7 @@ fn read_folder(source: &Path) -> Result<Tree, WorldError> {
     {
         return Err(WorldError::InUse(stem(source)));
     }
-    Tree::read(source, server)
+    Tree::read(source, server, false)
 }
 
 #[cfg(test)]

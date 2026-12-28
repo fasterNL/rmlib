@@ -139,7 +139,7 @@ impl Worlds {
     /// Whether an intact backup of `name` holds exactly the files in `world`, maybe
     /// beside those of folders that a restore of an older backup left in place.
     fn has_backup_of(&self, name: &str, world: &Path) -> bool {
-        let Ok(tree) = self.tree(world) else {
+        let Ok(tree) = self.exact_tree(world) else {
             return false;
         };
         // Links are not in backups
