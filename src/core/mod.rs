@@ -11,6 +11,7 @@ pub(crate) mod log4j;
 #[cfg(any(feature = "instances", feature = "server"))]
 pub(crate) mod rename;
 pub mod run;
+pub mod secret;
 pub(crate) mod terminal;
 pub mod types;
 pub mod version;

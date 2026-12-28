@@ -1,12 +1,13 @@
 //! Choosing the credentials of a launch: saved profile, explicit values or defaults.
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::dto::{Profile, ProfileKind};
 use super::error::ProfileError;
 use super::refresh::refresh_ms_profile_at;
-use super::store::load_profile_at;
+use super::store::{load_profile_at, profile_path_at};
+use crate::core::secret::is_encrypted;
 
 pub const DEFAULT_USERNAME: &str = "MusPlayer";
 const DEFAULT_UUID: &str = "00000000-0000-0000-0000-000000000000";
@@ -24,6 +25,8 @@ pub enum AccountWarning {
         username: String,
         error: ProfileError,
     },
+    /// Nothing on this computer can encrypt the profile, so its file is open.
+    NotEncrypted { username: String },
 }
 
 impl fmt::Display for AccountWarning {
@@ -36,6 +39,20 @@ impl fmt::Display for AccountWarning {
                 f,
                 "failed to refresh profile for {username}: {error}; using the saved token"
             ),
+            AccountWarning::NotEncrypted { username } => {
+                write!(
+                    f,
+                    "the saved login of {username} is not encrypted: anyone who copies its file \
+                     can use it"
+                )?;
+                if cfg!(target_os = "linux") {
+                    write!(
+                        f,
+                        "; a password store such as GNOME Keyring or KWallet protects it"
+                    )?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -59,19 +76,27 @@ pub async fn find_profile(
             return None;
         }
     };
-    if !refresh || kind != ProfileKind::Ms {
-        return Some(saved);
-    }
-    match refresh_ms_profile_at(auth_dir, username).await {
-        Ok(fresh) => Some(fresh),
-        Err(error) => {
-            on_warning(AccountWarning::RefreshFailed {
-                username: username.to_string(),
-                error,
-            });
-            Some(saved)
+    let profile = if refresh && kind == ProfileKind::Ms {
+        match refresh_ms_profile_at(auth_dir, username).await {
+            Ok(fresh) => fresh,
+            Err(error) => {
+                on_warning(AccountWarning::RefreshFailed {
+                    username: username.to_string(),
+                    error,
+                });
+                saved
+            }
         }
+    } else {
+        saved
+    };
+    let open = |path: PathBuf| matches!(is_encrypted(&path), Ok(false));
+    if profile_path_at(auth_dir, kind, username).is_ok_and(open) {
+        on_warning(AccountWarning::NotEncrypted {
+            username: username.to_string(),
+        });
     }
+    Some(profile)
 }
 
 /// The player values of a launch.

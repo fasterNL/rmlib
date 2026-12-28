@@ -73,6 +73,7 @@ Or simply run `make build-ffi` in the crate checkout — it produces `target/rel
 ## Runtime requirements
 
 - **Java.** `core::run::run_client` spawns `java` from `PATH`. The launcher has to use the same Java installation that is set up for the game.
+- **Password store (Linux, optional).** GNOME Keyring, KWallet or another one with the Secret Service API keeps the key of the [saved logins](../core/secret.md). Without it they are saved unencrypted.
 - **Network access.** Version listing, downloads and (optionally) Ely.by auth require network access. Downloads go to Mojang's CDN, `libraries.minecraft.net`, `meta.fabricmc.net`, `meta.quiltmc.org`, `maven.quiltmc.org`, `maven.neoforged.net` and `authserver.ely.by`.
 - **Configuration.** `core::config::init(false)` creates `~/.config/rml/paths.json` (Linux/macOS) or `%APPDATA%\rml\paths.json` (Windows). If the file already exists, it is kept.
 

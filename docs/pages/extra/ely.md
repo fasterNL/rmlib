@@ -212,7 +212,7 @@ Reading the catalogue is anonymous. Account operations need an `ElySession`: the
 |---|---|
 | `ElySession::parse(text)` | Accepts `KEY`, `identity=KEY`, a whole `Cookie` header, or a request to the site copied from the developer tools of a browser (as cURL or for PowerShell). |
 | `resolve_session(explicit, auth_dir)` | The explicit key, then the `ELY_COOKIE` environment variable, then the saved session. |
-| `save_session_at` / `load_session_at` / `delete_session_at` | `<auth_path>/ely-site.json`, mode `0600` on Unix. `None` uses `auth_path` from the config. |
+| `save_session_at` / `load_session_at` / `delete_session_at` | `<auth_path>/ely-site.json`, [encrypted](../core/secret.md) where the system allows it, mode `0600` on Unix. `None` uses `auth_path` from the config. |
 | `browser::import_session(browser, profile)` | Reads the cookie from an installed browser. Neither verifies nor saves it. |
 
 Browser support:
@@ -241,6 +241,12 @@ Current Chrome versions on Windows lock cookies to the browser itself (`v20`, ap
 | `name_current_site_at(auth_dir, name)` | Gives the current account its user name if it was saved without one; `is_unnamed_site(name)` tells such a placeholder |
 
 `save_session_at` changes only the current session, and `delete_session_at` leaves the other accounts and makes none of them current.
+
+A file that is damaged or was [encrypted by another user or computer](../core/secret.md#files-that-cannot-be-read) is `ElySkinsError::Unreadable` and does not prevent signing in or out:
+
+- Without `ely-site.json` no account is current; choosing one or signing in writes it anew. `delete_session_at` removes it, and with it the saved account if there is only one: with several it is not known which was current.
+- `add_site_at` renames an unreadable `ely-sites.json` to `ely-sites.unreadable.json` and starts a new list, because the old one holds the other accounts and the links. Rename it back when it can be read again. `delete_session_at` leaves it as it is.
+- While the password store with their key is closed, `add_site_at` and `select_site_at` fail and change nothing: the files are whole. `delete_session_at` removes `ely-site.json` all the same.
 
 ### `ElySkins`
 

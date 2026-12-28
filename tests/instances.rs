@@ -365,7 +365,8 @@ fn a_missing_profile_stops_the_launch() {
     );
     // Offline: the token without expiry is not refreshed
     let (result, events) = prepare(&instances, "fun", true);
-    assert!(events.is_empty(), "{events:?}");
+    let open = |event: &String| !cfg!(windows) && event.contains("NotEncrypted");
+    assert!(events.iter().all(open), "{events:?}");
     let options = result.unwrap().options;
     assert_eq!(
         (options.token.as_str(), options.uuid.as_str()),

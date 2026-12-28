@@ -25,6 +25,7 @@ The base launcher. Turns on:
 
 - `rmlib::core::config` — configuration files and path getters.
 - `rmlib::core::icons` — icon files of instances and servers.
+- `rmlib::core::secret` — encryption of the saved logins.
 - `rmlib::core::types` — `VersionType`, `build_maven_path`.
 - `rmlib::core::version` — manifest fetching, version JSON, sorting, stripping.
 - `rmlib::core::version::install` — client JAR / libraries / assets download, natives extraction, installation orchestration.
@@ -52,7 +53,7 @@ Ely.by authentication and the `authlib-injector` patch. Implies `core`.
 Saved account profiles for Ely.by and Microsoft accounts. Implies `core`.
 
 - `rmlib::extra::profiles::Profile` / `ProfileKind` — a stored account: username, uuid, access token, and optional client token / xuid / license flag.
-- `rmlib::extra::profiles::{save_profile, load_profile, delete_profile, list_profiles}` — store/read profiles under `auth_path/profiles/{ely,ms}/<username>.json`.
+- `rmlib::extra::profiles::{save_profile, load_profile, delete_profile, list_profiles}` — store/read profiles under `auth_path/profiles/{ely,ms}/<username>.json`, [encrypted](../core/secret.md).
 - `rmlib::extra::profiles::InstanceConfig` — a sparse launch-settings file (`rml.json`), saved and loaded with `save_instance` / `load_instance`, merged with `merge_missing_from`.
 - Every function has an `_at` variant taking an explicit auth directory, mirroring `core::auth`.
 

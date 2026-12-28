@@ -37,6 +37,7 @@ nav:
       - Config: pages/core/config.md
       - Java: pages/core/java.md
       - Icons: pages/core/icons.md
+      - Saved logins: pages/core/secret.md
       - Types: pages/core/types.md
       - Version:
           - Overview: pages/core/version.md
