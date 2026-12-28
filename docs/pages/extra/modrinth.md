@@ -216,7 +216,7 @@ With `game_path` and no `install_dir`:
 
 ### Version selection
 
-If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed. `loader` is ignored for resource packs, which do not depend on one, and for shaders if it is `fabric`, `quilt`, `neoforge` or `forge`: theirs are `iris` and `optifine`.
+If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed. `loader` is ignored for resource packs, which do not depend on one, and for shaders if it is `fabric`, `quilt`, `neoforge` or `forge`: theirs are others, such as `iris` and `optifine`.
 
 ### Filename conflicts
 
@@ -294,7 +294,7 @@ pub enum SkipReason {
 }
 ```
 
-- `ProjectUnresolved` — the dependency project or its versions could not be fetched. If the dependency names only a version, `project_id` is the id of that version.
+- `ProjectUnresolved` — Modrinth does not know the dependency project. If it does not answer, the call fails. If the dependency names only a version, `project_id` is the id of that version.
 - `NoCompatibleVersion` — no version matches `minecraft_version` / `loader` / `version_type`.
 - `UnsupportedContentType` — the content type cannot be installed automatically (e.g. modpack/world) or differs from the parent.
 

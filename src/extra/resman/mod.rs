@@ -33,25 +33,6 @@ mod toggle;
 #[cfg(feature = "resman-worlds")]
 pub mod worlds;
 
-/// `None` for what Modrinth does not know.
-#[cfg(all(
-    feature = "modrinth",
-    any(
-        feature = "resman-mods",
-        feature = "resman-resourcepacks",
-        feature = "resman-shaders"
-    )
-))]
-fn known<T>(answer: Result<T, crate::extra::modrinth::ModrinthError>) -> Result<Option<T>, String> {
-    use crate::extra::modrinth::ModrinthError;
-
-    match answer {
-        Ok(found) => Ok(Some(found)),
-        Err(ModrinthError::NotFound(_)) => Ok(None),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
 #[cfg(feature = "resman-worlds")]
 pub(crate) use detect::world_root;
 pub use detect::{FileKind, detect};

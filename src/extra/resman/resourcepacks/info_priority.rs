@@ -111,9 +111,13 @@ fn fallback_fields(path: &Path, fields: &[Field]) -> Result<ResourcepackInfo, Rp
 
 #[cfg(feature = "modrinth")]
 async fn try_modrinth(path: &Path) -> Result<Option<ResourcepackInfo>, String> {
-    let hash = crate::extra::modrinth::hash::sha1_file(path).map_err(|e| e.to_string())?;
-    let project = crate::extra::modrinth::project::get_project_by_hash(&hash).await;
-    let Some(project) = crate::extra::resman::known(project)? else {
+    use crate::extra::modrinth::{self as mr, error::known};
+
+    let Ok(hash) = mr::hash::sha1_file(path) else {
+        return Ok(None);
+    };
+    let project = known(mr::project::get_project_by_hash(&hash).await);
+    let Some(project) = project.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
     let filename = path

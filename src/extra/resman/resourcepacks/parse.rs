@@ -59,7 +59,8 @@ pub(crate) fn analyze_zip(path: &Path) -> Result<ResourcepackInfo, RpError> {
     let description = pack
         .and_then(|p| p.get("description"))
         .filter(|d| !d.is_null())
-        .map(|d| without_colours(&component_text(d)).into_owned());
+        .map(|d| without_colours(&component_text(d)).into_owned())
+        .filter(|text| !text.is_empty());
 
     let read_u64 = |key: &str| {
         let format = pack?.get(key)?;

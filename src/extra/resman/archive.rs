@@ -45,10 +45,15 @@ pub(crate) fn parse_json(json: &[u8]) -> serde_json::Result<Value> {
 #[cfg(feature = "resman-mods")]
 pub(crate) fn jar_version<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Option<String> {
     let manifest = read_entry(zip, "META-INF/MANIFEST.MF")?;
-    String::from_utf8_lossy(&manifest)
+    // A long line goes on after a line break and a space
+    let manifest = String::from_utf8_lossy(&manifest)
+        .replace("\r\n", "\n")
+        .replace("\n ", "");
+    let version = manifest
         .lines()
-        .find_map(|line| line.strip_prefix("Implementation-Version:"))
-        .map(|version| version.trim().to_string())
+        .find_map(|line| line.strip_prefix("Implementation-Version:"))?
+        .trim();
+    (!version.is_empty() && !version.contains("${")).then(|| version.to_string())
 }
 
 #[cfg(all(test, any(feature = "resman-mods", feature = "resman-resourcepacks")))]

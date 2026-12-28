@@ -6,7 +6,7 @@ use tempfile::TempPath;
 
 use crate::core::version::install::sha1_file;
 
-/// A file of an install and, unless it is there already, its download. None gets its
+/// A file of an install and, unless it is there already, its download. No file gets its
 /// name before all of them are here.
 pub(super) type Fetched<T> = (T, Option<TempPath>);
 

@@ -415,6 +415,12 @@ fn fill_old_forge<R: Read + std::io::Seek>(
     }
 }
 
+/// A text without a placeholder that the build of the mod left in it.
+fn filled(value: Option<&toml::Value>) -> Option<String> {
+    let text = value?.as_str()?;
+    (!text.contains("${")).then(|| text.to_string())
+}
+
 fn fill_neoforge<R: Read + std::io::Seek>(
     info: &mut ModInfo,
     toml: &toml::Value,
@@ -422,10 +428,7 @@ fn fill_neoforge<R: Read + std::io::Seek>(
     _path: &Path,
 ) -> Result<(), ModError> {
     info.loader = Some(ModLoader::NeoForge);
-    info.license = toml
-        .get("license")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
+    info.license = filled(toml.get("license"));
 
     let mods = toml
         .get("mods")
@@ -436,10 +439,7 @@ fn fill_neoforge<R: Read + std::io::Seek>(
         .and_then(|m| m.as_table())
         .ok_or_else(|| ModError::InvalidArgument("invalid [[mods]] entry".to_string()))?;
 
-    let get = |k: &str| {
-        let text = first.get(k)?.as_str()?;
-        (!text.contains("${")).then(|| text.to_string())
-    };
+    let get = |k: &str| filled(first.get(k));
     info.id = get("modId");
     info.name = get("displayName");
     info.version = match first.get("version").and_then(|v| v.as_str()) {
@@ -478,10 +478,7 @@ fn fill_neoforge<R: Read + std::io::Seek>(
                 .and_then(|v| v.as_str())
                 .unwrap_or(if optional { "optional" } else { "required" })
                 .to_string();
-            let range = table
-                .get("versionRange")
-                .and_then(|v| v.as_str())
-                .map(str::to_string);
+            let range = filled(table.get("versionRange"));
             if id == "minecraft" {
                 if let Some(r) = range {
                     info.minecraft = Some(vec![r]);

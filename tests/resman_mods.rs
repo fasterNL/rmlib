@@ -600,7 +600,16 @@ fn placeholders_in_mods_toml_are_not_shown() {
     let home = TempDir::new("rm_placeholders");
     let _guard = HomeGuard::new(home.path());
     let toml = |version: &str| {
-        format!("[[mods]]\nmodId = \"a\"\nversion = \"{version}\"\ndescription = \"${{about}}\"")
+        format!(
+            r#"license = "${{license}}"
+            [[mods]]
+            modId = "a"
+            version = "{version}"
+            description = "${{about}}"
+            [[dependencies.a]]
+            modId = "minecraft"
+            versionRange = "${{minecraft}}""#
+        )
     };
     let info = |version: &str, manifest: &str| {
         let path = home.join("a.jar");
@@ -617,7 +626,16 @@ fn placeholders_in_mods_toml_are_not_shown() {
     let known = info("${file.jarVersion}", manifest);
     assert_eq!(known.version.as_deref(), Some("3.4.5"));
     assert_eq!((known.minecraft, known.description), (None, None));
-    let unknown = [("${file.jarVersion}", ""), ("${version}", manifest)];
+    assert_eq!(known.license, None);
+    let long = "Implementation-Version: 3.4.5+a-very-long-name-of-a-branch-and-a-num\r\n ber\r\n";
+    let long = info("${file.jarVersion}", long).version.unwrap();
+    assert!(long.ends_with("-and-a-number"), "{long}");
+    let unknown = [
+        ("${file.jarVersion}", ""),
+        ("${file.jarVersion}", "Implementation-Version: ${version}"),
+        ("${file.jarVersion}", "Implementation-Version: "),
+        ("${version}", manifest),
+    ];
     for (version, manifest) in unknown {
         assert_eq!(info(version, manifest).version, None);
     }

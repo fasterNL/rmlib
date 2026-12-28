@@ -210,6 +210,7 @@ fn every_form_of_a_description_is_read() {
             Some("My pack"),
         ),
         (r#"{"translate":"pack.name"}"#, Some("pack.name")),
+        ("{}", None),
         ("null", None),
     ];
     for (form, text) in forms {

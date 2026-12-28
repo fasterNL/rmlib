@@ -1002,6 +1002,12 @@ fn a_mod_is_installed_with_all_that_it_needs_or_not() {
 
     let file = ("/files/b-1.jar".to_string(), b"b-1.jar".to_vec());
     f.catalog.lock().unwrap().files.extend([file]);
+    for part in ["/project/B", "/project/B/version"] {
+        f.catalog.lock().unwrap().down = Some(part);
+        assert!(install().is_err(), "{part}");
+        assert_eq!(fs::read_dir(game.join("mods")).unwrap().count(), 0);
+    }
+    f.catalog.lock().unwrap().down = None;
     assert_eq!(install().unwrap(), ["e.jar", "lib-2.jar", "b-1.jar"]);
     fs::remove_dir_all(&game).unwrap();
     // The version that it names is for another Minecraft
@@ -1023,9 +1029,28 @@ fn a_silent_modrinth_is_not_an_unknown_file() {
     };
     let known = || vec![Some("A".to_string()), Some("B".into()), None];
     assert_eq!(scan("modrinth").unwrap(), known());
-    f.catalog.lock().unwrap().down = true;
+    f.catalog.lock().unwrap().down = Some("");
     assert!(matches!(scan("modrinth"), Err(ModError::Modrinth(_))));
     assert_eq!(scan("modrinth,local").unwrap(), [None, None, None]);
+
+    #[cfg(feature = "resman-resourcepacks")]
+    {
+        use rmlib::extra::resman::resourcepacks::{self as packs, RpError};
+        write_file(&f.tmp.join("packs/a.zip"), b"a");
+        let from = packs::Priority::parse("modrinth").unwrap();
+        let dir = f.tmp.join("packs");
+        let found = packs::scan_priority_dir(&dir, &from, &packs::FallbackPolicy::Placeholder);
+        assert!(matches!(block_on(found), Err(RpError::Modrinth(_))));
+    }
+    #[cfg(feature = "resman-shaders")]
+    {
+        use rmlib::extra::resman::shaders::{self, ShaderError};
+        write_file(&f.tmp.join("shaders/a.zip"), b"a");
+        let from = shaders::Priority::parse("modrinth").unwrap();
+        let dir = f.tmp.join("shaders");
+        let found = shaders::scan_priority_dir(&dir, &from, &shaders::FallbackPolicy::Placeholder);
+        assert!(matches!(block_on(found), Err(ShaderError::Modrinth(_))));
+    }
 }
 
 #[test]

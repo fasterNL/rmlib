@@ -19,7 +19,7 @@ pub struct User {
     pub role: Option<String>,
     #[serde(default)]
     pub badges: u64,
-    /// From here on: only told to the user themselves.
+    // Like `email`, the rest is only told to the user themselves
     #[serde(default)]
     pub auth_providers: Option<Vec<String>>,
     #[serde(default)]

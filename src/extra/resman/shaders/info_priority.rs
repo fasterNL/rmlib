@@ -33,12 +33,16 @@ pub async fn info_priority(
 }
 #[cfg(feature = "modrinth")]
 async fn try_modrinth(path: &Path) -> Result<Option<ShaderInfo>, String> {
+    use crate::extra::modrinth::{self as mr, error::known};
+
     if !path.is_file() {
         return Ok(None);
     }
-    let hash = crate::extra::modrinth::hash::sha1_file(path).map_err(|e| e.to_string())?;
-    let p = crate::extra::modrinth::project::get_project_by_hash(&hash).await;
-    let Some(p) = crate::extra::resman::known(p)? else {
+    let Ok(hash) = mr::hash::sha1_file(path) else {
+        return Ok(None);
+    };
+    let p = known(mr::project::get_project_by_hash(&hash).await);
+    let Some(p) = p.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
     let mut i = info_from_path(path).map_err(|e| e.to_string())?;

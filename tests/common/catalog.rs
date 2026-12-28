@@ -19,8 +19,8 @@ pub struct Catalog {
     pub client_only: HashSet<String>,
     /// Those that are not mods.
     pub types: HashMap<String, String>,
-    /// It answers with errors only.
-    pub down: bool,
+    /// Requests with this in their path get an error.
+    pub down: Option<&'static str>,
 }
 
 impl Catalog {
@@ -141,9 +141,10 @@ pub fn serve(catalog: Arc<Mutex<Catalog>>) -> String {
                 let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 let path = request.split(' ').nth(1).unwrap_or_default();
                 let catalog = catalog.lock().unwrap();
-                let found = catalog.answer(path, &body).filter(|_| !catalog.down);
+                let down = catalog.down.is_some_and(|part| path.contains(part));
+                let found = catalog.answer(path, &body).filter(|_| !down);
                 let status = match found {
-                    _ if catalog.down => 503,
+                    _ if down => 503,
                     Some(_) => 200,
                     None => 404,
                 };

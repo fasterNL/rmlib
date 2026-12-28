@@ -7,7 +7,7 @@ use super::dto::{
     InstallParams, InstallResult, InstallSource, InstalledFile, Project, ProjectType, SkipReason,
     SkippedDependency, Version, VersionDependency, VersionFile, VersionFilters,
 };
-use super::error::ModrinthError;
+use super::error::{ModrinthError, known};
 use super::hash;
 use super::loaders::{FABRIC_API, QUILT, QUILTED_FABRIC_API, prefer_loader};
 use super::project;
@@ -88,7 +88,7 @@ pub async fn install_project(
     let project_type = content_type(&proj, &selected);
     let target_dir = resolve_install_dir(project_type, params)?;
 
-    let mut files = vec![fetch_version(&selected, &target_dir, params).await?];
+    let mut files = vec![fetch_version(&selected, &target_dir).await?];
     let mut skipped: Vec<SkippedDependency> = Vec::new();
 
     if params.install_required_dependencies {
@@ -137,7 +137,7 @@ async fn install_found(
     let proj = project::get_project(&ver.project_id).await?;
     let project_type = content_type(&proj, &ver);
     let target_dir = resolve_install_dir(project_type, params)?;
-    let mut files = vec![fetch_version(&ver, &target_dir, params).await?];
+    let mut files = vec![fetch_version(&ver, &target_dir).await?];
     let mut skipped = Vec::new();
     if params.install_required_dependencies {
         let mut visited = HashSet::from([proj.id.clone()]);
@@ -210,7 +210,7 @@ pub async fn install_datapack_into(
         ))
     })?
     .clone();
-    let file = fetch_version(&selected, &target, params).await?;
+    let file = fetch_version(&selected, &target).await?;
     let skipped = if params.install_required_dependencies {
         required_dependencies(&selected)
     } else {
@@ -248,7 +248,7 @@ fn required_dependencies(version: &Version) -> Vec<SkippedDependency> {
         .dependencies
         .iter()
         .filter(|d| d.is_required())
-        .filter_map(|d| d.project_id.clone())
+        .filter_map(|d| d.project_id.clone().or_else(|| d.version_id.clone()))
         .map(|project_id| SkippedDependency {
             project_id,
             reason: SkipReason::UnsupportedContentType,
@@ -309,12 +309,11 @@ pub fn validate_world_name(name: &str) -> Result<(), ModrinthError> {
 async fn fetch_version(
     ver: &Version,
     target_dir: &Path,
-    params: &InstallParams,
 ) -> Result<Fetched<InstalledFile>, ModrinthError> {
     let file = ver
         .primary_file()
         .ok_or_else(|| ModrinthError::InvalidResponse("version has no files".to_string()))?;
-    download_file(ver, file, target_dir, params).await
+    download_file(ver, file, target_dir).await
 }
 
 fn place_all(
@@ -339,7 +338,6 @@ async fn download_file(
     ver: &Version,
     file: &VersionFile,
     target_dir: &Path,
-    params: &InstallParams,
 ) -> Result<Fetched<InstalledFile>, ModrinthError> {
     if file.url.is_empty() || !crate::core::safe_name(&file.filename) {
         return Err(ModrinthError::InvalidResponse(
@@ -357,8 +355,7 @@ async fn download_file(
         project_id: Some(ver.project_id.clone()),
         version_id: Some(ver.id.clone()),
     };
-    if !params.overwrite
-        && let Some(expected) = &file.hashes.sha1
+    if let Some(expected) = &file.hashes.sha1
         && has_sha1(&installed.path, expected)
     {
         if let Ok(metadata) = std::fs::metadata(&installed.path) {
@@ -461,9 +458,9 @@ async fn collect_dependencies(
         // A dependency may name only a version
         let pid = match (&dep.project_id, &dep.version_id) {
             (Some(pid), _) => pid.clone(),
-            (None, Some(id)) => match version::get_version(id).await {
-                Ok(version) => version.project_id,
-                Err(_) => {
+            (None, Some(id)) => match known(version::get_version(id).await)? {
+                Some(version) => version.project_id,
+                None => {
                     skipped.push(SkippedDependency {
                         project_id: id.clone(),
                         reason: SkipReason::ProjectUnresolved,
@@ -477,9 +474,9 @@ async fn collect_dependencies(
             met.insert(pid.clone());
             continue;
         }
-        let dep_project = match project::get_project(&pid).await {
-            Ok(p) => p,
-            Err(_) => {
+        let dep_project = match known(project::get_project(&pid).await)? {
+            Some(p) => p,
+            None => {
                 skipped.push(SkippedDependency {
                     project_id: pid.clone(),
                     reason: SkipReason::ProjectUnresolved,
@@ -501,9 +498,9 @@ async fn collect_dependencies(
             loaders: accepted_loaders(&wanted),
             version_type: wanted.version_type,
         };
-        let versions = match version::get_project_versions(&pid, &filters).await {
-            Ok(v) => v,
-            Err(_) => {
+        let versions = match known(version::get_project_versions(&pid, &filters).await)? {
+            Some(v) => v,
+            None => {
                 skipped.push(SkippedDependency {
                     project_id: pid.clone(),
                     reason: SkipReason::ProjectUnresolved,
@@ -511,7 +508,6 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        // The version that the mod names, if it fits
         let named = versions
             .iter()
             .find(|v| dep.version_id.as_ref() == Some(&v.id));
@@ -535,7 +531,7 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        files.push(fetch_version(&selected, &target_dir, params).await?);
+        files.push(fetch_version(&selected, &target_dir).await?);
         let deeper = Box::pin(collect_dependencies(
             &selected, dep_type, params, visited, files, skipped,
         ));

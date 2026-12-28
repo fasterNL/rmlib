@@ -120,14 +120,17 @@ fn fallback_fields(path: &Path, fields: &[Field]) -> Result<ModInfo, ModError> {
 
 #[cfg(feature = "modrinth")]
 async fn try_modrinth(path: &Path) -> Result<Option<ModInfo>, String> {
-    use crate::extra::modrinth as mr;
-    use crate::extra::resman::known;
+    use crate::extra::modrinth::{self as mr, error::known};
 
-    let hash = mr::hash::sha1_file(path).map_err(|e| e.to_string())?;
-    let Some(version) = known(mr::version::get_version_by_hash(&hash).await)? else {
+    let Ok(hash) = mr::hash::sha1_file(path) else {
         return Ok(None);
     };
-    let Some(project) = known(mr::project::get_project(&version.project_id).await)? else {
+    let version = known(mr::version::get_version_by_hash(&hash).await);
+    let Some(version) = version.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let project = known(mr::project::get_project(&version.project_id).await);
+    let Some(project) = project.map_err(|e| e.to_string())? else {
         return Ok(None);
     };
 
