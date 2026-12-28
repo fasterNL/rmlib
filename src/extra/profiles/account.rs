@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::dto::{Profile, ProfileKind};
 use super::error::ProfileError;
-use super::refresh::refresh_ms_profile_at;
+use super::refresh::refresh_profile_at;
 use super::store::{load_profile_at, profile_path_at};
 use crate::core::secret::is_encrypted;
 
@@ -35,6 +35,10 @@ impl fmt::Display for AccountWarning {
             AccountWarning::LoadFailed { username, error } => {
                 write!(f, "failed to load profile for {username}: {error}")
             }
+            AccountWarning::RefreshFailed {
+                error: error @ ProfileError::SignInAgain(_),
+                ..
+            } => write!(f, "{error}; playing on servers will not work"),
             AccountWarning::RefreshFailed { username, error } => write!(
                 f,
                 "failed to refresh profile for {username}: {error}; using the saved token"
@@ -57,7 +61,7 @@ impl fmt::Display for AccountWarning {
     }
 }
 
-/// Loads a saved profile. With `refresh`, a Microsoft token about to expire is renewed,
+/// Loads a saved profile. With `refresh`, a token about to expire is renewed,
 /// which needs the network only in that case.
 pub async fn find_profile(
     auth_dir: Option<&Path>,
@@ -76,8 +80,8 @@ pub async fn find_profile(
             return None;
         }
     };
-    let profile = if refresh && kind == ProfileKind::Ms {
-        match refresh_ms_profile_at(auth_dir, username).await {
+    let profile = if refresh {
+        match refresh_profile_at(auth_dir, kind, username).await {
             Ok(fresh) => fresh,
             Err(error) => {
                 on_warning(AccountWarning::RefreshFailed {

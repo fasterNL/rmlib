@@ -48,7 +48,7 @@ Names are checked like profile names. A default profile has to be saved already 
 
 ## Choosing launch credentials
 
-`find_profile(auth_dir, kind, username, refresh, on_warning)` loads a saved profile and, with `refresh`, renews a Microsoft token that is about to expire. An unreadable file or a failed refresh is reported as an `AccountWarning`; after a failed refresh the saved token is used. `AccountWarning::NotEncrypted` tells that the file of the profile is open, because nothing on this computer can encrypt it.
+`find_profile(auth_dir, kind, username, refresh, on_warning)` loads a saved profile and, with `refresh`, renews a token that is about to expire (see [Renewing logins](#renewing-logins)). An unreadable file or a failed refresh is reported as an `AccountWarning`; after a failed refresh the saved token is used. `AccountWarning::NotEncrypted` tells that the file of the profile is open, because nothing on this computer can encrypt it.
 
 `Account::resolve(username, uuid, token, xuid, profile)` picks each value: explicit, then profile, then the offline default.
 
@@ -96,11 +96,11 @@ pub struct Profile {
 | `username` | The Minecraft username. Also the file name, so the profile is looked up by it. |
 | `uuid` | The profile UUID. |
 | `access_token` | The token passed to the game. |
-| `client_token` | Ely.by only: the client token of the session. |
+| `client_token` | Ely.by only: the client token of the session; renews a password login. |
 | `xuid` | Microsoft only: the Xbox user id. |
 | `has_license` | Microsoft only: if `true`, the account owns Minecraft. |
-| `refresh_token` | Microsoft only: the Microsoft refresh token used by [`refresh_ms_profile`](#refresh_ms_profile-refresh_ms_profile_at). |
-| `expires_at` | Microsoft only: when `access_token` expires, as Unix time in seconds. |
+| `refresh_token` | The OAuth refresh token: of Microsoft, or of an Ely.by browser login. |
+| `expires_at` | When `access_token` expires, as Unix time in seconds. |
 
 Optional fields are omitted from the JSON when they are `None`. Files saved without `refresh_token` and `expires_at` still load; the fields are `None`.
 
@@ -149,6 +149,22 @@ if let Some(profile) = load_profile(ProfileKind::Ely, "Musek")? {
 }
 ```
 
+## Renewing logins
+
+```rust
+pub async fn refresh_profile_at(auth_dir: Option<&Path>, kind: ProfileKind, username: &str) -> Result<Profile, ProfileError>
+pub async fn refresh_all_profiles_at(auth_dir: Option<&Path>) -> Vec<(ProfileKind, String, Result<Profile, ProfileError>)>
+pub fn profile_needs_refresh(profile: &Profile, kind: ProfileKind) -> bool
+impl Profile { pub fn from_ely(login: AuthResult) -> Profile } // feature `ely`
+```
+
+The player signs in once; `find_profile` and these functions keep the login alive. Save an Ely.by login with `Profile::from_ely`, so that its refresh token and expiry are kept.
+
+- A token is renewed an hour before it expires (Microsoft) or 6 hours before (Ely.by). `refresh_all_profiles_at` renews such profiles one at a time and returns only those.
+- An Ely.by browser login uses its `refresh_token`, a password login its `client_token`. Without the `ely` feature Ely.by profiles are returned as saved.
+- `ProfileError::SignInAgain` means the server refused the login: sign in again. An Ely.by token that still works is returned until it expires. Other failures leave the profile as it was.
+- Processes renewing one profile wait for each other, so only one asks the server.
+
 ## `refresh_ms_profile` / `refresh_ms_profile_at`
 
 ```rust
@@ -175,7 +191,7 @@ The Minecraft token lives about a day, so a saved profile goes stale. Each profi
 4. Exchanges `refresh_token` for new Microsoft tokens with [`core::auth::refresh_tokens`](../core/auth.md#refresh_tokens) and runs [`get_profile`](../core/auth.md#get_profile). The new `refresh_token` is saved even if `get_profile` fails, since Microsoft may revoke the old one.
 5. Updates `access_token`, `expires_at`, `uuid`, `xuid` and `has_license`, writes the file atomically and returns the profile. `username` is kept. If the response has no token lifetime, `expires_at` is set a day ahead. If Minecraft reports no license, only `xuid` and `has_license` are updated: the old `uuid` and `access_token` stay, and the next call refreshes the profile again.
 
-`ms.json` is not read or written. There is no interactive login: if the refresh token is expired or revoked, the error is returned and the account has to log in again.
+`ms.json` is not read or written. There is no interactive login: if the refresh token is expired or revoked, the `ProfileError::SignInAgain` is returned and the account has to log in again.
 
 ### Returns
 

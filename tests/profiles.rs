@@ -27,7 +27,7 @@ fn sample(kind: ProfileKind) -> Profile {
             xuid: None,
             has_license: None,
             refresh_token: None,
-            expires_at: None,
+            expires_at: Some(FAR_FUTURE),
         },
         ProfileKind::Ms => Profile {
             username: "Musek".to_string(),
