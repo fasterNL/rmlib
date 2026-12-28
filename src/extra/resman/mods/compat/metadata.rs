@@ -31,8 +31,8 @@ pub(super) fn read<R: Read + Seek>(
     loader: Loader,
 ) -> Option<Declared> {
     let mut json = |name: &str| parse(&read_entry(zip, name)?);
-    if loader == Loader::NeoForge {
-        return Some(neoforge(zip));
+    if let Loader::NeoForge | Loader::Forge = loader {
+        return Some(neoforge(zip, loader));
     }
     if loader == Loader::Quilt
         && let Some(found) = json("quilt.mod.json")
@@ -150,13 +150,15 @@ fn quilt(loader: &Value) -> Option<Declared> {
     Some(found)
 }
 
-fn neoforge<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Declared {
+/// Mods of Forge before 1.13 declare nothing that can be read here.
+fn neoforge<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, loader: Loader) -> Declared {
     let mut found = Declared::default();
     if let Some(jars) = read_entry(zip, "META-INF/jarjar/metadata.json").and_then(|j| parse(&j)) {
         found.nested = nested(&jars["jars"], "path");
     }
     let toml = ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"]
         .into_iter()
+        .skip(usize::from(loader == Loader::Forge))
         .find_map(|name| read_entry(zip, name))
         .and_then(|toml| toml::from_str(&String::from_utf8_lossy(&toml)).ok());
     // Some files only carry others
@@ -202,7 +204,7 @@ fn neoforge<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Declared {
             found.relations.push(Relation {
                 id,
                 wanted: Wanted::Range(range.unwrap_or_else(|| "(,)".into())),
-                rules: Loader::NeoForge,
+                rules: loader,
                 breaks,
             });
         }

@@ -75,6 +75,8 @@ pub use snapshot::{
 };
 #[cfg(feature = "server")]
 pub(crate) use store::copy_tree;
+#[cfg(all(feature = "server", feature = "modrinth"))]
+pub(crate) use store::name_forge;
 pub use store::{Instance, Instances, Loader, PackInfo};
 #[cfg(all(
     feature = "modrinth",

@@ -174,6 +174,7 @@ fn print_launch_info(opts: &LaunchOptions, java: &str) {
         ("Fabric Loader", &opts.fabric_version),
         ("Quilt Loader", &opts.quilt_version),
         ("NeoForge", &opts.neoforge_version),
+        ("Forge", &opts.forge_version),
     ] {
         line(name, version.as_deref().unwrap_or("none"));
     }

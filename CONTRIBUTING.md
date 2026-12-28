@@ -19,13 +19,14 @@ Thanks for your interest in the project!
 - `extra/fabric` (feature `fabric`) — Fabric Loader: version listing and installation.
 - `extra/quilt` (feature `quilt`) — Quilt Loader: version listing and installation.
 - `extra/neoforge` (feature `neoforge`) — NeoForge: version listing and installation.
+- `extra/forge` (feature `forge`) — Forge: version listing and installation.
 - `extra/profiles` (feature `profiles`) — saved account profiles for Ely.by and Microsoft accounts.
 - `extra/modrinth` (feature `modrinth`) — Modrinth API client: search, metadata, installation.
 - `extra/instances` (feature `instances`, implies `profiles`) — named instances: management, install-on-demand, launch, crash analysis (`crash/`).
 - `extra/discord` (feature `discord`, implies `instances` and `resman-worlds`) — what a player is doing, shown in their Discord profile.
 - `extra/resman` (features `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — local content manager for installed mods, resource packs, shader packs and worlds.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — all currently available features are on by default. Each `extra` area feature implies `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `forge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -37,12 +38,13 @@ src/
 │   ├── types/
 │   ├── version/
 │   └── test.rs
-├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "resman*"
+├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "forge" | "profiles" | "modrinth" | "resman*"
 │   ├── mod.rs
 │   ├── ely/
 │   ├── fabric/
 │   ├── quilt/
 │   ├── neoforge/
+│   ├── forge/
 │   ├── profiles/
 │   ├── modrinth/
 │   └── resman/
@@ -144,6 +146,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::ely` | `docs/pages/extra/ely.md` |
     | `extra::fabric` | `docs/pages/extra/fabric.md` |
     | `extra::neoforge` | `docs/pages/extra/neoforge.md` |
+    | `extra::forge` | `docs/pages/extra/forge.md` |
     | `extra::profiles` | `docs/pages/extra/profiles.md` |
     | `extra::modrinth` | `docs/pages/extra/modrinth.md` |
     | `extra::instances` | `docs/pages/extra/instances.md` |
@@ -262,13 +265,14 @@ Questions and suggestions — in Issues.
 - `extra/fabric` (фича `fabric`) — Fabric Loader: список версий и установка.
 - `extra/quilt` (фича `quilt`) — Quilt Loader: список версий и установка.
 - `extra/neoforge` (фича `neoforge`) — NeoForge: список версий и установка.
+- `extra/forge` (фича `forge`) — Forge: список версий и установка.
 - `extra/profiles` (фича `profiles`) — сохранённые профили аккаунтов Ely.by и Microsoft.
 - `extra/instances` (фича `instances`, подразумевает `profiles`) — именованные сборки: управление, доустановка, запуск.
 - `extra/discord` (фича `discord`, подразумевает `instances` и `resman-worlds`) — показ игры в профиле Discord.
 - `extra/modrinth` (фича `modrinth`) — клиент Modrinth API: поиск, метаданные, установка.
 - `extra/resman` (фичи `resman`, `resman-mods`, `resman-resourcepacks`, `resman-shaders`, `resman-worlds`) — локальный менеджер модов, ресурспаков, шейдеров и миров.
 
-`default = ["core", "ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `profiles = ["core"]`).
+`default = ["core", "ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "discord"]` — все текущие фичи включены по умолчанию. Каждая фича-область в `extra` подразумевает `core` (`ely = ["core"]`, `fabric = ["core"]`, `quilt = ["core"]`, `neoforge = ["core"]`, `forge = ["core"]`, `profiles = ["core"]`).
 
 ```
 src/
@@ -280,12 +284,13 @@ src/
 │   ├── types/
 │   ├── version/
 │   └── test.rs
-├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "profiles" | "modrinth" | "resman*"
+├── extra/              # feature = "ely" | "fabric" | "quilt" | "neoforge" | "forge" | "profiles" | "modrinth" | "resman*"
 │   ├── mod.rs
 │   ├── ely/
 │   ├── fabric/
 │   ├── quilt/
 │   ├── neoforge/
+│   ├── forge/
 │   ├── profiles/
 │   ├── modrinth/
 │   └── resman/
@@ -386,6 +391,7 @@ Makefile                # make quick / test / lint / check / docs-check / build-
     | `extra::ely` | `docs/pages/extra/ely.md` |
     | `extra::fabric` | `docs/pages/extra/fabric.md` |
     | `extra::neoforge` | `docs/pages/extra/neoforge.md` |
+    | `extra::forge` | `docs/pages/extra/forge.md` |
     | `extra::profiles` | `docs/pages/extra/profiles.md` |
     | `extra::modrinth` | `docs/pages/extra/modrinth.md` |
     | `extra::instances` | `docs/pages/extra/instances.md` |

@@ -14,7 +14,7 @@ const STAGING_PREFIX: &str = ".rml-tmp-";
 const TRASH_PREFIX: &str = ".rml-del-";
 const PACK_KEY: &str = "pack";
 /// Every key of [`InstanceConfig`]: other keys of `rml.json` are kept on save.
-const CONFIG_KEYS: [&str; 18] = [
+const CONFIG_KEYS: [&str; 19] = [
     "version_id",
     "ram",
     "username",
@@ -32,6 +32,7 @@ const CONFIG_KEYS: [&str; 18] = [
     "fabric",
     "quilt",
     "neoforge",
+    "forge",
     "auth_path",
 ];
 
@@ -48,10 +49,16 @@ pub enum Loader {
     Fabric,
     Quilt,
     NeoForge,
+    Forge,
 }
 
 impl Loader {
-    pub const ALL: [Loader; 3] = [Loader::Fabric, Loader::Quilt, Loader::NeoForge];
+    pub const ALL: [Loader; 4] = [
+        Loader::Fabric,
+        Loader::Quilt,
+        Loader::NeoForge,
+        Loader::Forge,
+    ];
 
     /// The name in commands, on Modrinth and of the setting in `rml.json`.
     pub fn id(&self) -> &'static str {
@@ -59,6 +66,7 @@ impl Loader {
             Loader::Fabric => "fabric",
             Loader::Quilt => "quilt",
             Loader::NeoForge => "neoforge",
+            Loader::Forge => "forge",
         }
     }
 
@@ -68,6 +76,7 @@ impl Loader {
             Loader::Fabric => cfg!(feature = "fabric"),
             Loader::Quilt => cfg!(feature = "quilt"),
             Loader::NeoForge => cfg!(feature = "neoforge"),
+            Loader::Forge => cfg!(feature = "forge"),
         }
     }
 
@@ -77,6 +86,7 @@ impl Loader {
             Loader::Fabric => &config.fabric,
             Loader::Quilt => &config.quilt,
             Loader::NeoForge => &config.neoforge,
+            Loader::Forge => &config.forge,
         }
     }
 
@@ -85,6 +95,7 @@ impl Loader {
             Loader::Fabric => &mut config.fabric,
             Loader::Quilt => &mut config.quilt,
             Loader::NeoForge => &mut config.neoforge,
+            Loader::Forge => &mut config.forge,
         }
     }
 
@@ -93,6 +104,7 @@ impl Loader {
             Loader::Fabric => "Fabric",
             Loader::Quilt => "Quilt",
             Loader::NeoForge => "NeoForge",
+            Loader::Forge => "Forge",
         }
     }
 }
@@ -157,6 +169,13 @@ impl Staging {
     }
 }
 
+/// Some packs carry the game version in the name of a Forge release: `1.20.1-47.4.32`.
+pub(crate) fn name_forge(minecraft: &str, loader: &mut String) {
+    let version = loader.strip_prefix(&format!("{minecraft}-"));
+    let version = version.unwrap_or(loader);
+    *loader = version.split('-').next().unwrap_or(version).to_string();
+}
+
 /// The only loader of the settings with its version.
 pub(super) fn one_loader(
     config: &InstanceConfig,
@@ -167,7 +186,7 @@ pub(super) fn one_loader(
     let first = chosen.next();
     if chosen.next().is_some() {
         return Err(InstanceError::InvalidSettings(
-            "an instance has one mod loader: Fabric, Quilt or NeoForge".into(),
+            "an instance has one mod loader: Fabric, Quilt, NeoForge or Forge".into(),
         ));
     }
     Ok(first)

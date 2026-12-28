@@ -10,6 +10,12 @@ pub mod fabric;
 // A server needs only a part of it
 #[cfg_attr(not(any(feature = "fabric", feature = "quilt")), allow(dead_code))]
 mod fabric_meta;
+#[cfg(feature = "forge")]
+pub mod forge;
+#[cfg(any(feature = "forge", feature = "server"))]
+mod forge_meta;
+#[cfg(any(feature = "neoforge", feature = "forge", feature = "server"))]
+mod installer;
 #[cfg(feature = "instances")]
 pub mod instances;
 #[cfg(feature = "modrinth")]

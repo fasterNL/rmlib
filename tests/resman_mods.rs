@@ -148,6 +148,96 @@ fn neoforge_info_parsed() {
 }
 
 #[test]
+fn forge_info_parsed() {
+    let home = TempDir::new("rm_forge_info");
+    let _guard = HomeGuard::new(home.path());
+    let p = home.join("jei.jar");
+    let toml = |more: &str| {
+        format!(
+            r#"modLoader = "javafml"
+license = "MIT"
+[[mods]]
+modId = "jei"
+version = "1.0.0"
+[[dependencies.jei]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+[[dependencies.jei]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+[[dependencies.jei]]
+modId = "patchouli"
+mandatory = false
+{more}"#
+        )
+    };
+    write_zip(&p, &[("META-INF/mods.toml", toml("").as_bytes())]);
+    let info = info_from_file(&p).unwrap();
+    assert_eq!(info.id.as_deref(), Some("jei"));
+    assert_eq!(info.loader, Some(ModLoader::Forge));
+    assert_eq!(info.minecraft, Some(vec!["[1.20.1,1.21)".to_string()]));
+    let [patchouli] = &info.dependencies[..] else {
+        panic!("{:?}", info.dependencies);
+    };
+    assert_eq!(patchouli.kind, "optional");
+
+    let neoforge = toml("[[dependencies.jei]]\nmodId = \"neoforge\"\n");
+    write_zip(&p, &[("META-INF/mods.toml", neoforge.as_bytes())]);
+    let info = info_from_file(&p).unwrap();
+    assert_eq!(info.loader, Some(ModLoader::NeoForge));
+    let (forge, neoforge) = (toml(""), toml(""));
+    write_zip(
+        &p,
+        &[
+            ("META-INF/mods.toml", forge.as_bytes()),
+            ("META-INF/neoforge.mods.toml", neoforge.as_bytes()),
+        ],
+    );
+    let info = info_from_file(&p).unwrap();
+    assert_eq!(info.loader, Some(ModLoader::Universal));
+}
+
+#[test]
+fn old_forge_info_parsed() {
+    let home = TempDir::new("rm_mcmod_info");
+    let _guard = HomeGuard::new(home.path());
+    let p = home.join("jei_1.12.2-4.16.1.jar");
+    let read = |text: &str| {
+        write_zip(&p, &[("mcmod.info", text.as_bytes())]);
+        info_from_file(&p).unwrap()
+    };
+    let one = r#"{"modid":"jei","name":"Just Enough Items","version":"4.16.1",
+        "mcversion":"1.12.2","authorList":["mezz"],"description":"Items
+        and recipes, a@b.c","logoFile":""}"#;
+    let list = format!("\u{feff}[{one}]");
+    let newer = format!(r#"{{"modListVersion": 2, "modList": [{one}]}}"#);
+    for text in [list, newer] {
+        let info = read(&text);
+        assert_eq!(info.loader, Some(ModLoader::Forge));
+        assert_eq!(info.id.as_deref(), Some("jei"));
+        assert_eq!(info.version.as_deref(), Some("4.16.1"));
+        assert_eq!(info.minecraft, Some(vec!["1.12.2".to_string()]));
+        assert_eq!(info.authors, Some(vec!["mezz".to_string()]));
+        assert!(info.description.unwrap().ends_with("a@b.c"));
+    }
+    let info = read(r#"[{"modid":"jei","version":"${version}","mcversion":"@MC@"}]"#);
+    assert_eq!((info.version, info.id.as_deref()), (None, Some("jei")));
+    assert!(!format!("{:?}", info.minecraft).contains('@'));
+    // The version of the mod is not that of Minecraft
+    let info = read(r#"[{"modid":"jei","version":"4.16.1"}]"#);
+    assert_eq!(
+        (info.version.as_deref(), info.minecraft),
+        (Some("4.16.1"), None)
+    );
+    for broken in ["", "[]", "{", "[1]", r#"{"modList":{}}"#] {
+        let info = read(broken);
+        assert_eq!((info.loader, info.id), (Some(ModLoader::Forge), None));
+    }
+}
+
+#[test]
 fn decoy_fabric_ignored() {
     let home = TempDir::new("rm_decoy");
     let _guard = HomeGuard::new(home.path());

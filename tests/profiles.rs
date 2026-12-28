@@ -488,6 +488,7 @@ fn instance_save_load_roundtrip() {
         fabric: Some("0.20.1".to_string()),
         quilt: None,
         neoforge: None,
+        forge: None,
         auth_path: None,
     };
     let path = home.join("rml.json");
@@ -516,6 +517,7 @@ fn instance_json_skips_none() {
         fabric: None,
         quilt: None,
         neoforge: None,
+        forge: None,
         auth_path: None,
     };
     let value = serde_json::to_value(&cfg).unwrap();
@@ -533,6 +535,17 @@ fn the_quilt_loader_is_stored_and_cleared() {
     assert_eq!(cfg.quilt.as_deref(), Some("0.29.2"));
     assert!(cfg.has_loader());
     assert_eq!(serde_json::to_value(&cfg).unwrap()["quilt"], "0.29.2");
+    cfg.clear_loader();
+    assert!(!cfg.has_loader());
+}
+
+#[test]
+fn the_forge_loader_is_stored_and_cleared() {
+    let mut cfg: InstanceConfig =
+        serde_json::from_str(r#"{"version_id":"1.20.1","forge":"47.4.32"}"#).unwrap();
+    assert_eq!(cfg.forge.as_deref(), Some("47.4.32"));
+    assert!(cfg.has_loader());
+    assert_eq!(serde_json::to_value(&cfg).unwrap()["forge"], "47.4.32");
     cfg.clear_loader();
     assert!(!cfg.has_loader());
 }

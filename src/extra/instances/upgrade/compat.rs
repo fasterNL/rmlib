@@ -16,6 +16,7 @@ fn platform<'a>(loader: Loader, game: &'a str, release: &'a str) -> Vec<(&'a str
         Loader::Fabric => "fabricloader",
         Loader::Quilt => "quilt_loader",
         Loader::NeoForge => "neoforge",
+        Loader::Forge => "forge",
     };
     let mut platform = Vec::new();
     // The loaders have other names for snapshots

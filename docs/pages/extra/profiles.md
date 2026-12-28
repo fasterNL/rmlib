@@ -232,6 +232,7 @@ pub struct InstanceConfig {
     pub fabric: Option<String>,
     pub quilt: Option<String>,
     pub neoforge: Option<String>,
+    pub forge: Option<String>,
     pub auth_path: Option<PathBuf>,
 }
 ```

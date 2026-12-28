@@ -12,7 +12,7 @@ pub struct BuiltCommand {
 
 fn build(opts: &LaunchOptions, extras: &LaunchExtras, logs: bool) -> Result<BuiltCommand, String> {
     let (paths, version_data) = load_launch(opts, logs)?;
-    check_log_config(&version_data.version_json, &paths)?;
+    check_log_config(&version_data, &paths)?;
     let environment = resolve_environment();
 
     let classpath = build_classpath(

@@ -132,6 +132,10 @@ fn is_server(main: &str) -> bool {
         "net.fabricmc.installer.ServerLauncher",
         "net.fabricmc.loader.",
         "org.quiltmc.loader.",
+        // Not all of Forge: its installer is no server
+        "net.minecraftforge.fml.relauncher.",
+        "net.minecraftforge.bootstrap.",
+        "cpw.mods.fml.relauncher.",
         "io.papermc.paperclip.",
         "com.destroystokyo.paperclip.",
         "org.bukkit.",
@@ -207,14 +211,22 @@ mod tests {
         for main in [
             "net.minecraft.server.MinecraftServer",
             "net.minecraft.bundler.Main",
+            "net.minecraftforge.fml.relauncher.ServerLaunchWrapper",
+            "net.minecraftforge.bootstrap.shim.Main",
+            "cpw.mods.fml.relauncher.ServerLaunchWrapper",
             "io.papermc.paperclip.Main",
             "org.bukkit.craftbukkit.Main",
         ] {
             let manifest = format!("Manifest-Version: 1.0\r\nMain-Class: {main}\r\n");
             assert_eq!(kinds(&[("META-INF/MANIFEST.MF", &manifest)]), [ServerJar]);
         }
-        let client = "Main-Class: net.minecraft.client.Main\n";
-        assert!(kinds(&[("META-INF/MANIFEST.MF", client)]).is_empty());
+        for main in [
+            "net.minecraft.client.Main",
+            "net.minecraftforge.installer.SimpleInstaller",
+        ] {
+            let manifest = format!("Main-Class: {main}\n");
+            assert!(kinds(&[("META-INF/MANIFEST.MF", &manifest)]).is_empty());
+        }
         assert_eq!(of(&["modrinth.index.json", "overrides/x"]), [Modpack]);
         assert_eq!(of(&["pack.mcmeta", "assets/a/x"]), [Resourcepack]);
         assert_eq!(of(&["pack.mcmeta", "data/a/x"]), [Datapack]);

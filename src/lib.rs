@@ -18,6 +18,7 @@ pub mod core;
     feature = "fabric",
     feature = "quilt",
     feature = "neoforge",
+    feature = "forge",
     feature = "profiles",
     feature = "modrinth",
     feature = "resman"
@@ -54,6 +55,9 @@ pub fn available_modules() -> Vec<ModuleInfo> {
 
     #[cfg(feature = "neoforge")]
     out.push(ModuleInfo { name: "neoforge" });
+
+    #[cfg(feature = "forge")]
+    out.push(ModuleInfo { name: "forge" });
 
     #[cfg(feature = "profiles")]
     out.push(ModuleInfo { name: "profiles" });

@@ -1195,9 +1195,12 @@ fn a_pack_is_found_on_modrinth_by_its_name() {
     let archive = block_on(download_pack_version(&version, &dir)).unwrap();
     block_on(f.instances.import_mrpack(&archive, None, |_, _| {})).unwrap();
     let hits = f.server.hits();
-    version.loaders = vec!["forge".into()];
-    let error = block_on(download_pack_version(&version, &dir)).unwrap_err();
-    assert_eq!(error.to_string(), "unsupported mod loader: forge");
+    #[cfg(not(feature = "forge"))]
+    {
+        version.loaders = vec!["forge".into()];
+        let error = block_on(download_pack_version(&version, &dir)).unwrap_err();
+        assert_eq!(error.to_string(), "unsupported mod loader: forge");
+    }
     assert_eq!(f.server.hits(), hits);
     version.loaders.clear();
     version.files.pop();

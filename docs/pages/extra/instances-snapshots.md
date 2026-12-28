@@ -132,7 +132,7 @@ if let Some(update) = &found.update {
 | Function | Meaning |
 |---|---|
 | `find_pack_version(project, wanted, channel)` | A version by the slug or id of the pack: `wanted` by its number or id, else the newest one that is at least as stable as `channel`. If a number stands for versions for different loaders or Minecraft versions, the error is `PackError::SeveralVersions` |
-| `download_pack_version(version, dir)` | Downloads the `.mrpack` as `dir/pack.mrpack` and checks its SHA-512. Keep it until `apply_pack` is done. A pack for Forge is refused before the download |
+| `download_pack_version(version, dir)` | Downloads the `.mrpack` as `dir/pack.mrpack` and checks its SHA-512. Keep it until `apply_pack` is done. A pack for Forge is refused before the download in a build without `forge` |
 | `Instances::pack_update(name, channel)` | `PackUpdates` of one instance |
 | `Instances::pack_updates(names, channel)` | The same for many with a few requests, as a map by name. Instances without a list of files and packs that Modrinth does not know are left out |
 | `Instances::pack_project(name)` | The `Project` of the pack, for its page and icon |
@@ -185,7 +185,7 @@ A dependency installed from somewhere else than Modrinth is not recognized and s
 
 `apply_upgrade` refuses a plan with problems (`UpgradeError::Blocked`) unless told to ignore them. It downloads and verifies every file into `<instance>/.rml`, checks that the mods accept the versions of each other and that nothing changed since the plan, takes an automatic snapshot and swaps the files. A failure restores the snapshot. An existing `mods/rml-mods.lock.json` is updated for the files it lists and for added mods. A `mods` directory that is a symbolic link is refused.
 
-Which versions a mod accepts is read from its file and compared by the rules of the loader: `depends` and `breaks` of Fabric and Quilt, `dependencies` of NeoForge. Mods that do not fit give `UpgradeError::Blocked` with `Problem::WrongVersion` or `Problem::Incompatible`, before anything is changed. The Minecraft and loader version of the instance count too. Only pairs with a changed mod are reported, and mods that are not found or not readable are left out. Mods inside other files count as present, but what they need themselves is not checked. Neither are the files in which a player overrides dependencies, such as `config/fabric_loader_dependencies.json`: pass `ignore_problems` for these.
+Which versions a mod accepts is read from its file and compared by the rules of the loader: `depends` and `breaks` of Fabric and Quilt, `dependencies` of NeoForge and Forge. Mods for Forge up to 1.12.2 have nothing that can be compared. Mods that do not fit give `UpgradeError::Blocked` with `Problem::WrongVersion` or `Problem::Incompatible`, before anything is changed. The Minecraft and loader version of the instance count too. Only pairs with a changed mod are reported, and mods that are not found or not readable are left out. Mods inside other files count as present, but what they need themselves is not checked. Neither are the files in which a player overrides dependencies, such as `config/fabric_loader_dependencies.json`: pass `ignore_problems` for these.
 
 `plan_mod_install(name, project_id, channel)` plans a new mod with the required dependencies that are not installed yet, for the same `apply_upgrade`. The requested mod is the first entry of `added` and has an empty `needed_by`; an already installed project gives an empty plan naming the file in `skipped`.
 

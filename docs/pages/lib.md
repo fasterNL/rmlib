@@ -38,11 +38,11 @@ pub struct ModuleInfo {
 
 Describes one top-level module compiled into the current build. Derives `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`.
 
-- `name` — module name (`"core"`, `"ely"`, `"fabric"`, `"quilt"`, `"neoforge"`).
+- `name` — module name (`"core"`, `"ely"`, `"fabric"`, `"quilt"`, `"neoforge"`, `"forge"`).
 
 ## `available_modules() -> Vec<ModuleInfo>`
 
-Returns every top-level module compiled into the current build. One entry per enabled feature, in this order: `core`, `ely`, `fabric`, `quilt`, `neoforge`.
+Returns every top-level module compiled into the current build. One entry per enabled feature, in this order: `core`, `ely`, `fabric`, `quilt`, `neoforge`, `forge`.
 
 ```rust
 // With default features:
@@ -66,6 +66,7 @@ With `--no-default-features --features core`, only `core` is present.
 | `fabric` | `{ name: "fabric" }` |
 | `quilt` | `{ name: "quilt" }` |
 | `neoforge` | `{ name: "neoforge" }` |
+| `forge` | `{ name: "forge" }` |
 
 `ffi` is intentionally **not** listed — it is a build concern (shared library), not a launcher module.
 
@@ -84,6 +85,7 @@ With `--no-default-features --features core`, only `core` is present.
 | `rmlib::extra::fabric` | `fabric` | Fabric listing and installation |
 | `rmlib::extra::quilt` | `quilt` | Quilt listing and installation |
 | `rmlib::extra::neoforge` | `neoforge` | NeoForge listing and installation |
+| `rmlib::extra::forge` | `forge` | Forge listing and installation |
 | `rmlib::extra::instances` | `instances` | Named instances, one-call install and launch |
 | `rmlib::ffi` | `ffi` | C ABI exports |
 
@@ -102,6 +104,7 @@ Detailed API reference:
 - **[Fabric](extra/fabric.md)** — `fetch_list`, `install`
 - **[Quilt](extra/quilt.md)** — `fetch_list`, `latest`, `install`
 - **[NeoForge](extra/neoforge.md)** — `fetch_list`, `install`
+- **[Forge](extra/forge.md)** — `fetch_list`, `install`
 - **[Instances](extra/instances.md)** — `Instances`, `launch`
 - **[FFI](ffi/index.md)** — C ABI reference
 

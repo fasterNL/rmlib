@@ -125,6 +125,7 @@ fn write_settings(instance: &Instance, plan: &PackPlan) -> Result<(), PackError>
         config.fabric = wanted.fabric.clone();
         config.quilt = wanted.quilt.clone();
         config.neoforge = wanted.neoforge.clone();
+        config.forge = wanted.forge.clone();
     }
     Ok(write_config(&instance.dir, &config, Some(&plan.to))?)
 }
