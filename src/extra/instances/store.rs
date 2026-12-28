@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::clean::size_of;
 use super::error::InstanceError;
@@ -13,28 +13,6 @@ use crate::extra::profiles::{DEFAULT_INSTANCE_FILE, InstanceConfig};
 const STAGING_PREFIX: &str = ".rml-tmp-";
 const TRASH_PREFIX: &str = ".rml-del-";
 const PACK_KEY: &str = "pack";
-/// Every key of [`InstanceConfig`]: other keys of `rml.json` are kept on save.
-const CONFIG_KEYS: [&str; 19] = [
-    "version_id",
-    "ram",
-    "username",
-    "ely",
-    "betafix",
-    "profile",
-    "jvm_args",
-    "game_args",
-    "versions",
-    "assets",
-    "libs",
-    "game_path",
-    "spawn_path",
-    "java",
-    "fabric",
-    "quilt",
-    "neoforge",
-    "forge",
-    "auth_path",
-];
 
 /// The modpack an instance was made from, stored under `pack` in `rml.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,16 +205,7 @@ pub(super) fn write_config(
         path: path.clone(),
         source,
     };
-    let mut object: Map<String, Value> = std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    for key in CONFIG_KEYS {
-        object.remove(key);
-    }
-    if let Value::Object(fields) = serde_json::to_value(config).map_err(json_error)? {
-        object.extend(fields);
-    }
+    let mut object = config.merged_into(&path).map_err(json_error)?;
     if let Some(pack) = pack {
         object.insert(
             PACK_KEY.to_string(),
