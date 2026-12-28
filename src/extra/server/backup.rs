@@ -15,7 +15,7 @@ use super::log_line::{self, Event};
 use super::state::{HostLock, Maintenance, ServerState, check_orphan};
 use super::store::{Server, Servers};
 use crate::extra::resman::worlds::{
-    BackupInfo, BackupOptions, BackupReason, RestoreOptions, Restored, Worlds,
+    BackupInfo, BackupOptions, BackupReason, RestoreOptions, Restored, WorldError, Worlds,
 };
 
 /// How long a running server may take to say that the world is saved.
@@ -25,6 +25,8 @@ const COPY_TIME: Duration = Duration::from_secs(6 * 3600);
 /// Without `save-all flush` the server still writes for seconds after it says that the
 /// world is saved. It is done when nothing changed for this long.
 const QUIET_TIME: Duration = Duration::from_secs(2);
+/// How often a world that changes meanwhile is copied.
+const TRIES: u32 = 3;
 /// For a server to take a command.
 const TYPE_TIME: Duration = Duration::from_secs(5);
 
@@ -181,6 +183,18 @@ fn settled(
         last = now;
     }
     last.map_err(|e| e.to_string())
+}
+
+/// Copies the world of a running server that does not save by itself now. Yet it
+/// writes the files of players who leave.
+fn copy_saved(copy: impl Fn() -> Result<BackupInfo, WorldError>) -> Result<BackupInfo, String> {
+    let mut tries = 1;
+    loop {
+        match copy() {
+            Err(WorldError::Changed(_)) if tries < TRIES => tries += 1,
+            made => return made.map_err(|e| e.to_string()),
+        }
+    }
 }
 
 /// Copies the world of a running server that saves by itself after it says it did.
@@ -346,7 +360,7 @@ impl Host {
                 reason,
             };
             match flush {
-                true => worlds.backup(&world, &options).map_err(|e| e.to_string()),
+                true => copy_saved(|| worlds.backup(&world, &options)),
                 false => copy_settled(&worlds, &world, &options, until),
             }
         })
@@ -406,5 +420,30 @@ mod tests {
 
         let late = settled(&worlds, "world", quiet, Instant::now()).unwrap_err();
         assert!(late.contains("no backup"), "{late}");
+    }
+
+    #[test]
+    fn a_world_that_changes_meanwhile_is_copied_again() {
+        let home = tempfile::tempdir().unwrap();
+        let world = home.path().join("world");
+        std::fs::create_dir_all(&world).unwrap();
+        std::fs::write(world.join("level.dat"), "level").unwrap();
+        let worlds = Worlds::server(home.path());
+        let copies = std::cell::Cell::new(0);
+        let changed_until = |last| {
+            copies.set(0);
+            copy_saved(|| {
+                copies.set(copies.get() + 1);
+                if copies.get() < last {
+                    return Err(WorldError::Changed("world".into()));
+                }
+                worlds.backup("world", &BackupOptions::default())
+            })
+        };
+        changed_until(TRIES).unwrap();
+        assert_eq!(copies.get(), TRIES);
+        let error = changed_until(TRIES + 1).unwrap_err();
+        assert!(error.contains("changed while"), "{error}");
+        assert_eq!(copies.get(), TRIES);
     }
 }

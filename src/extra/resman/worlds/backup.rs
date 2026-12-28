@@ -347,7 +347,13 @@ impl Worlds {
         if !options.force && in_use(&path) {
             return Err(WorldError::InUse(world.to_string()));
         }
-        let tree = self.tree(&path)?;
+        let gone = |e| match e {
+            WorldError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+                WorldError::Changed(world.to_string())
+            }
+            e => e,
+        };
+        let tree = self.tree(&path).map_err(gone)?;
         let dir = self.backup_dir(world)?;
         // No check of free space: the archive is smaller than the world by an unknown
         // amount, so a disk that is really full is told by the write
@@ -365,7 +371,7 @@ impl Worlds {
             .tempfile_in(&dir)
             .map_err(WorldError::io(&dir))?;
         let temp = partial.path().to_path_buf();
-        archive::write(&tree, &manifest, partial.as_file_mut(), &temp, work)?;
+        archive::write(&tree, &manifest, partial.as_file_mut(), &temp, work).map_err(gone)?;
         partial
             .as_file()
             .sync_all()

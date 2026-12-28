@@ -126,7 +126,8 @@ impl Tree {
             if depth == 0 && file_name == SESSION_LOCK {
                 continue;
             }
-            let metadata = entry.metadata().map_err(WorldError::io(&path))?;
+            // Not that of the entry: on Windows it has an old size while the file is open
+            let metadata = path.symlink_metadata().map_err(WorldError::io(&path))?;
             let name = format!("{prefix}{file_name}");
             if metadata.is_dir() {
                 self.walk(&path, &format!("{name}/"), depth + 1)?;
@@ -242,10 +243,13 @@ pub(super) fn write(
         let mut file = File::open(source).map_err(WorldError::io(source))?;
         zip.start_file(name, options.large_file(entry.size >= 0xF000_0000))
             .map_err(zip_error)?;
-        copy(&mut file, &mut zip, work).map_err(|e| match e {
+        let read = copy(&mut file, &mut zip, work).map_err(|e| match e {
             CopyError::Read(e) | CopyError::Write(e) => WorldError::io(source)(e),
             CopyError::Cancelled(e) => e,
         })?;
+        if read != entry.size {
+            return Err(WorldError::Changed(manifest.world.clone()));
+        }
     }
     zip.finish()
         .map_err(zip_error)?
