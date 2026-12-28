@@ -216,7 +216,7 @@ With `game_path` and no `install_dir`:
 
 ### Version selection
 
-If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed. `loader` is ignored for resource packs, which do not depend on one.
+If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed. `loader` is ignored for resource packs, which do not depend on one, and for shaders if it is `fabric`, `quilt`, `neoforge` or `forge`: theirs are `iris` and `optifine`.
 
 ### Filename conflicts
 
@@ -226,7 +226,7 @@ If the target file exists:
 - otherwise, if the existing file's SHA-1 matches the expected one, keep it;
 - otherwise, a numbered name is chosen (`name (1).jar`, `name (2).jar`, …).
 
-Downloads are verified against SHA-1 and SHA-512 from the API, then written atomically — a failed download never leaves a partial file.
+Downloads are verified against SHA-1 and SHA-512 from the API, then written atomically — a failed download never leaves a partial file. The files of one call, with those of the dependencies, get their names only when all of them are downloaded: if one fails, the call fails and nothing is installed.
 
 ### Timeouts and retries
 
@@ -277,7 +277,7 @@ The world directory must already exist; the module does not create a fake save. 
 
 ### Dependencies
 
-`install_required_dependencies` walks the version dependencies, installs required ones that have a compatible version, and avoids cycles via a visited-project set.
+`install_required_dependencies` walks the version dependencies, installs required ones that have a compatible version, and avoids cycles via a visited-project set. If the mod names a version of the dependency, that one is taken if it is compatible, else the newest compatible one.
 
 Required dependencies that could **not** be installed are reported in `InstallResult.skipped` instead of being dropped silently:
 

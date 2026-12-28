@@ -13,8 +13,10 @@ use super::loaders::{FABRIC_API, QUILT, QUILTED_FABRIC_API, prefer_loader};
 use super::project;
 use super::version;
 use crate::core::disk::{Needed, check_space};
+use crate::extra::content::{Fetched, Placing, has_sha1};
 
 const DATAPACK_LOADER: &str = "datapack";
+const MOD_LOADERS: [&str; 4] = ["fabric", "quilt", "neoforge", "forge"];
 
 fn accepted_loaders(params: &InstallParams) -> Option<Vec<String>> {
     let loader = params.loader.iter();
@@ -24,9 +26,15 @@ fn accepted_loaders(params: &InstallParams) -> Option<Vec<String>> {
         .then(|| loader.chain(&params.fallback_loaders).cloned().collect())
 }
 
-/// Resource packs do not depend on a loader.
+/// Resource packs do not depend on a loader, and shaders not on that of the mods.
 fn params_for(kind: ProjectType, params: &InstallParams) -> Cow<'_, InstallParams> {
-    if kind != ProjectType::Resourcepack {
+    let of_mods = |loader: &String| MOD_LOADERS.contains(&loader.as_str());
+    let ignored = match kind {
+        ProjectType::Resourcepack => true,
+        ProjectType::Shader => params.loader.as_ref().is_some_and(of_mods),
+        _ => false,
+    };
+    if !ignored {
         return Cow::Borrowed(params);
     }
     Cow::Owned(InstallParams {
@@ -80,8 +88,7 @@ pub async fn install_project(
     let project_type = content_type(&proj, &selected);
     let target_dir = resolve_install_dir(project_type, params)?;
 
-    let installed = install_version_files(&selected, &target_dir, params).await?;
-    let mut all_installed = installed;
+    let mut files = vec![fetch_version(&selected, &target_dir, params).await?];
     let mut skipped: Vec<SkippedDependency> = Vec::new();
 
     if params.install_required_dependencies {
@@ -92,7 +99,7 @@ pub async fn install_project(
             project_type,
             params,
             &mut visited,
-            &mut all_installed,
+            &mut files,
             &mut skipped,
         )
         .await?;
@@ -101,7 +108,7 @@ pub async fn install_project(
     Ok(InstallResult {
         source: InstallSource::Project,
         project_type: Some(project_type),
-        installed: all_installed,
+        installed: place_all(files, params)?,
         skipped,
     })
 }
@@ -130,7 +137,7 @@ async fn install_found(
     let proj = project::get_project(&ver.project_id).await?;
     let project_type = content_type(&proj, &ver);
     let target_dir = resolve_install_dir(project_type, params)?;
-    let mut installed = install_version_files(&ver, &target_dir, params).await?;
+    let mut files = vec![fetch_version(&ver, &target_dir, params).await?];
     let mut skipped = Vec::new();
     if params.install_required_dependencies {
         let mut visited = HashSet::from([proj.id.clone()]);
@@ -139,7 +146,7 @@ async fn install_found(
             project_type,
             params,
             &mut visited,
-            &mut installed,
+            &mut files,
             &mut skipped,
         )
         .await?;
@@ -147,7 +154,7 @@ async fn install_found(
     Ok(InstallResult {
         source,
         project_type: Some(project_type),
-        installed,
+        installed: place_all(files, params)?,
         skipped,
     })
 }
@@ -203,7 +210,7 @@ pub async fn install_datapack_into(
         ))
     })?
     .clone();
-    let installed = install_version_files(&selected, &target, params).await?;
+    let file = fetch_version(&selected, &target, params).await?;
     let skipped = if params.install_required_dependencies {
         required_dependencies(&selected)
     } else {
@@ -212,7 +219,7 @@ pub async fn install_datapack_into(
     Ok(InstallResult {
         source: InstallSource::Datapack,
         project_type: Some(ProjectType::Datapack),
-        installed,
+        installed: place_all(vec![file], params)?,
         skipped,
     })
 }
@@ -299,16 +306,33 @@ pub fn validate_world_name(name: &str) -> Result<(), ModrinthError> {
     Ok(())
 }
 
-pub(crate) async fn install_version_files(
+async fn fetch_version(
     ver: &Version,
     target_dir: &Path,
     params: &InstallParams,
-) -> Result<Vec<InstalledFile>, ModrinthError> {
+) -> Result<Fetched<InstalledFile>, ModrinthError> {
     let file = ver
         .primary_file()
         .ok_or_else(|| ModrinthError::InvalidResponse("version has no files".to_string()))?;
-    let installed = download_file(ver, file, target_dir, params).await?;
-    Ok(vec![installed])
+    download_file(ver, file, target_dir, params).await
+}
+
+fn place_all(
+    files: Vec<Fetched<InstalledFile>>,
+    params: &InstallParams,
+) -> Result<Vec<InstalledFile>, ModrinthError> {
+    let mut placing = Placing::new(params.overwrite);
+    let mut installed = Vec::new();
+    for (mut file, temp) in files {
+        if let Some(temp) = temp {
+            file.path = placing.place(temp, &file.path, file.sha1.as_deref())?;
+            let name = file.path.file_name().unwrap_or_default();
+            file.filename = name.to_string_lossy().into_owned();
+        }
+        installed.push(file);
+    }
+    placing.keep();
+    Ok(installed)
 }
 
 async fn download_file(
@@ -316,7 +340,7 @@ async fn download_file(
     file: &VersionFile,
     target_dir: &Path,
     params: &InstallParams,
-) -> Result<InstalledFile, ModrinthError> {
+) -> Result<Fetched<InstalledFile>, ModrinthError> {
     if file.url.is_empty() || !crate::core::safe_name(&file.filename) {
         return Err(ModrinthError::InvalidResponse(
             "version file missing url or filename".to_string(),
@@ -324,29 +348,24 @@ async fn download_file(
     }
     std::fs::create_dir_all(target_dir)?;
 
-    let candidate = target_dir.join(&file.filename);
+    let mut installed = InstalledFile {
+        path: target_dir.join(&file.filename),
+        filename: file.filename.clone(),
+        bytes: file.size,
+        sha1: file.hashes.sha1.clone(),
+        sha512: file.hashes.sha512.clone(),
+        project_id: Some(ver.project_id.clone()),
+        version_id: Some(ver.id.clone()),
+    };
     if !params.overwrite
-        && candidate.exists()
         && let Some(expected) = &file.hashes.sha1
-        && let Ok(actual) = hash::sha1_file(&candidate)
-        && actual.eq_ignore_ascii_case(expected)
+        && has_sha1(&installed.path, expected)
     {
-        let bytes = std::fs::metadata(&candidate)
-            .map(|m| m.len())
-            .unwrap_or(file.size);
-        return Ok(InstalledFile {
-            path: candidate,
-            filename: file.filename.clone(),
-            bytes,
-            sha1: file.hashes.sha1.clone(),
-            sha512: file.hashes.sha512.clone(),
-            project_id: Some(ver.project_id.clone()),
-            version_id: Some(ver.id.clone()),
-        });
+        if let Ok(metadata) = std::fs::metadata(&installed.path) {
+            installed.bytes = metadata.len();
+        }
+        return Ok((installed, None));
     }
-
-    let (final_path, actual_filename) =
-        resolve_conflict(&candidate, params.overwrite, file.hashes.sha1.as_deref())?;
 
     check_space(target_dir, file.size)?;
     let hashes = Hashes {
@@ -362,64 +381,8 @@ async fn download_file(
         &hashes,
     )
     .await?;
-    if params.overwrite {
-        temp.persist(&final_path)
-    } else {
-        temp.persist_noclobber(&final_path)
-    }
-    .map_err(|e| e.error)?;
-    Ok(InstalledFile {
-        path: final_path,
-        filename: actual_filename,
-        bytes,
-        sha1: file.hashes.sha1.clone(),
-        sha512: file.hashes.sha512.clone(),
-        project_id: Some(ver.project_id.clone()),
-        version_id: Some(ver.id.clone()),
-    })
-}
-
-fn resolve_conflict(
-    path: &Path,
-    overwrite: bool,
-    sha1: Option<&str>,
-) -> Result<(PathBuf, String), ModrinthError> {
-    if !path.exists() {
-        let name = path
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        return Ok((path.to_path_buf(), name));
-    }
-    if overwrite {
-        let name = path
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        return Ok((path.to_path_buf(), name));
-    }
-    if let Some(expected) = sha1
-        && let Ok(actual) = hash::sha1_file(path)
-        && actual.eq_ignore_ascii_case(expected)
-    {
-        let name = path
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        return Ok((path.to_path_buf(), name));
-    }
-
-    if let Some(candidate) = crate::extra::content::free_name(path) {
-        let name = candidate
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        return Ok((candidate, name));
-    }
-    Err(ModrinthError::InvalidArgument(format!(
-        "could not resolve filename conflict for {}",
-        path.display()
-    )))
+    installed.bytes = bytes;
+    Ok((installed, Some(temp)))
 }
 
 /// Whether mods for Fabric are taken for Quilt.
@@ -457,11 +420,11 @@ async fn install_dependencies(
     parent_type: ProjectType,
     params: &InstallParams,
     visited: &mut HashSet<String>,
-    installed: &mut Vec<InstalledFile>,
+    files: &mut Vec<Fetched<InstalledFile>>,
     skipped: &mut Vec<SkippedDependency>,
 ) -> Result<(), ModrinthError> {
     let postponed = fabric_on_quilt(params) && visited.insert(FABRIC_API.to_string());
-    let met = collect_dependencies(ver, parent_type, params, visited, installed, skipped).await?;
+    let met = collect_dependencies(ver, parent_type, params, visited, files, skipped).await?;
     if !(postponed && met.contains(FABRIC_API)) {
         return Ok(());
     }
@@ -477,7 +440,7 @@ async fn install_dependencies(
         }],
         ..Default::default()
     };
-    collect_dependencies(&only, parent_type, params, visited, installed, skipped).await?;
+    collect_dependencies(&only, parent_type, params, visited, files, skipped).await?;
     Ok(())
 }
 
@@ -487,7 +450,7 @@ async fn collect_dependencies(
     parent_type: ProjectType,
     params: &InstallParams,
     visited: &mut HashSet<String>,
-    installed: &mut Vec<InstalledFile>,
+    files: &mut Vec<Fetched<InstalledFile>>,
     skipped: &mut Vec<SkippedDependency>,
 ) -> Result<HashSet<String>, ModrinthError> {
     let mut met = HashSet::new();
@@ -548,7 +511,12 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        let Some(selected) = select_version(&versions, &wanted) else {
+        // The version that the mod names, if it fits
+        let named = versions
+            .iter()
+            .find(|v| dep.version_id.as_ref() == Some(&v.id));
+        let named = named.and_then(|v| select_version(std::slice::from_ref(v), &wanted));
+        let Some(selected) = named.or_else(|| select_version(&versions, &wanted)) else {
             skipped.push(SkippedDependency {
                 project_id: pid.clone(),
                 reason: SkipReason::NoCompatibleVersion,
@@ -567,10 +535,9 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        let files = install_version_files(&selected, &target_dir, params).await?;
-        installed.extend(files);
+        files.push(fetch_version(&selected, &target_dir, params).await?);
         let deeper = Box::pin(collect_dependencies(
-            &selected, dep_type, params, visited, installed, skipped,
+            &selected, dep_type, params, visited, files, skipped,
         ));
         met.extend(deeper.await?);
     }

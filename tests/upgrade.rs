@@ -951,8 +951,64 @@ fn installing_into_a_folder_takes_all_that_is_needed() {
     }
     let pack = block_on(install_project("R", &params)).unwrap();
     assert_eq!(pack.installed[0].filename, "r.zip");
+    let shader = |loader: &str, wanted: &str| {
+        let mut catalog = f.catalog.lock().unwrap();
+        catalog.types.insert("R".into(), "shader".into());
+        catalog.set("r1", "loaders", json!([loader]));
+        drop(catalog);
+        let mut params = params.clone();
+        params.loader = Some(wanted.into());
+        block_on(install_project("R", &params)).is_ok()
+    };
+    assert!(shader("iris", "fabric") && shader("iris", "iris"));
+    assert!(!shader("iris", "optifine"));
     let error = block_on(install_project("typo", &params)).unwrap_err();
     assert_eq!(error.to_string(), "not found: project/typo");
+}
+
+#[test]
+fn a_mod_is_installed_with_all_that_it_needs_or_not() {
+    use rmlib::extra::modrinth::dto::InstallParams;
+    use rmlib::extra::modrinth::install::install_project;
+
+    let f = fixture("up_whole");
+    {
+        let mut catalog = f.catalog.lock().unwrap();
+        let needs = json!([
+            {"project_id": "L", "version_id": "l2", "dependency_type": "required"},
+            {"project_id": "B", "dependency_type": "required"},
+        ]);
+        catalog.version("e1", "E", 1, "e.jar", needs);
+        catalog.version("l2", "L", 2, "lib-2.jar", json!([]));
+        catalog.files.remove("/files/b-1.jar");
+    }
+    let game = f.tmp.join("game");
+    let params = InstallParams {
+        game_path: Some(game.clone()),
+        minecraft_version: Some("1.21.1".into()),
+        loader: Some("fabric".into()),
+        install_required_dependencies: true,
+        ..Default::default()
+    };
+    let install = || {
+        block_on(install_project("E", &params)).map(|done| {
+            let files = done.installed.into_iter().map(|file| file.filename);
+            files.collect::<Vec<_>>()
+        })
+    };
+    let error = install().unwrap_err().to_string();
+    assert!(error.contains("b-1.jar"), "{error}");
+    assert_eq!(fs::read_dir(game.join("mods")).unwrap().count(), 0);
+
+    let file = ("/files/b-1.jar".to_string(), b"b-1.jar".to_vec());
+    f.catalog.lock().unwrap().files.extend([file]);
+    assert_eq!(install().unwrap(), ["e.jar", "lib-2.jar", "b-1.jar"]);
+    fs::remove_dir_all(&game).unwrap();
+    // The version that it names is for another Minecraft
+    let mut catalog = f.catalog.lock().unwrap();
+    catalog.set("l2", "game_versions", json!(["1.20"]));
+    drop(catalog);
+    assert_eq!(install().unwrap(), ["e.jar", "lib.jar", "b-1.jar"]);
 }
 
 #[test]
