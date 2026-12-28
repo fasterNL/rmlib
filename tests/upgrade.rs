@@ -909,6 +909,53 @@ fn installing_for_quilt_falls_back_to_fabric() {
 }
 
 #[test]
+fn installing_into_a_folder_takes_all_that_is_needed() {
+    use rmlib::extra::modrinth::dto::InstallParams;
+    use rmlib::extra::modrinth::install::{install_from_hash, install_project, install_version};
+
+    let f = fixture("up_folder");
+    {
+        let mut catalog = f.catalog.lock().unwrap();
+        let needs = json!([
+            {"project_id": "R", "dependency_type": "required"},
+            {"version_id": "l1", "dependency_type": "required"},
+            {"version_id": "gone", "dependency_type": "required"},
+        ]);
+        catalog.version("e1", "E", 1, "e.jar", needs);
+        catalog.version("r1", "R", 1, "r.zip", json!([]));
+        catalog.set("r1", "loaders", json!(["minecraft"]));
+        catalog.types.insert("R".into(), "resourcepack".into());
+    }
+    let game = f.tmp.join("game");
+    let params = InstallParams {
+        game_path: Some(game.clone()),
+        minecraft_version: Some("1.21.1".into()),
+        loader: Some("fabric".into()),
+        install_required_dependencies: true,
+        ..Default::default()
+    };
+    let sha1 = hash::sha1_bytes(b"e.jar");
+    for way in 0..3 {
+        let done = match way {
+            0 => block_on(install_project("E", &params)),
+            1 => block_on(install_version("e1", &params)),
+            _ => block_on(install_from_hash(&sha1, &params)),
+        }
+        .unwrap();
+        let files: Vec<_> = done.installed.iter().map(|file| &file.filename).collect();
+        assert_eq!(files, ["e.jar", "r.zip", "lib.jar"]);
+        let skipped: Vec<_> = done.skipped.iter().map(|s| &s.project_id).collect();
+        assert_eq!(skipped, ["gone"]);
+        assert!(game.join("resourcepacks/r.zip").is_file());
+        fs::remove_dir_all(&game).unwrap();
+    }
+    let pack = block_on(install_project("R", &params)).unwrap();
+    assert_eq!(pack.installed[0].filename, "r.zip");
+    let error = block_on(install_project("typo", &params)).unwrap_err();
+    assert_eq!(error.to_string(), "not found: project/typo");
+}
+
+#[test]
 fn plan_upgrades_checks_every_instance() {
     let tmp = tempfile::tempdir().unwrap();
     let instances = Instances::at(tmp.path().join("instances"));

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,18 @@ fn accepted_loaders(params: &InstallParams) -> Option<Vec<String>> {
         .loader
         .is_some()
         .then(|| loader.chain(&params.fallback_loaders).cloned().collect())
+}
+
+/// Resource packs do not depend on a loader.
+fn params_for(kind: ProjectType, params: &InstallParams) -> Cow<'_, InstallParams> {
+    if kind != ProjectType::Resourcepack {
+        return Cow::Borrowed(params);
+    }
+    Cow::Owned(InstallParams {
+        loader: None,
+        fallback_loaders: Vec::new(),
+        ..params.clone()
+    })
 }
 
 /// The newest version that fits; its build for the loader itself if there is one.
@@ -49,16 +62,17 @@ pub async fn install_project(
     params: &InstallParams,
 ) -> Result<InstallResult, ModrinthError> {
     let proj = project::get_project(id_or_slug).await?;
+    let wanted = params_for(parse_project_type(&proj.project_type), params);
     let filters = VersionFilters {
-        game_versions: params.minecraft_version.clone().map(|v| vec![v]),
-        loaders: accepted_loaders(params),
-        version_type: params.version_type,
+        game_versions: wanted.minecraft_version.clone().map(|v| vec![v]),
+        loaders: accepted_loaders(&wanted),
+        version_type: wanted.version_type,
     };
     let versions = version::get_project_versions(&proj.id, &filters).await?;
-    let selected = select_version(&versions, params).ok_or_else(|| {
+    let selected = select_version(&versions, &wanted).ok_or_else(|| {
         ModrinthError::NoCompatibleVersion(format!(
             "project {} for mc={:?} loader={:?}",
-            proj.slug, params.minecraft_version, params.loader
+            proj.slug, wanted.minecraft_version, wanted.loader
         ))
     })?;
     let selected = selected.clone();
@@ -97,6 +111,22 @@ pub async fn install_version(
     params: &InstallParams,
 ) -> Result<InstallResult, ModrinthError> {
     let ver = version::get_version(version_id).await?;
+    install_found(ver, InstallSource::Version, params).await
+}
+
+pub async fn install_from_hash(
+    hash: &str,
+    params: &InstallParams,
+) -> Result<InstallResult, ModrinthError> {
+    let ver = version::get_version_by_hash(hash).await?;
+    install_found(ver, InstallSource::Hash, params).await
+}
+
+async fn install_found(
+    ver: Version,
+    source: InstallSource,
+    params: &InstallParams,
+) -> Result<InstallResult, ModrinthError> {
     let proj = project::get_project(&ver.project_id).await?;
     let project_type = content_type(&proj, &ver);
     let target_dir = resolve_install_dir(project_type, params)?;
@@ -115,27 +145,10 @@ pub async fn install_version(
         .await?;
     }
     Ok(InstallResult {
-        source: InstallSource::Version,
+        source,
         project_type: Some(project_type),
         installed,
         skipped,
-    })
-}
-
-pub async fn install_from_hash(
-    hash: &str,
-    params: &InstallParams,
-) -> Result<InstallResult, ModrinthError> {
-    let ver = version::get_version_by_hash(hash).await?;
-    let proj = project::get_project(&ver.project_id).await?;
-    let project_type = content_type(&proj, &ver);
-    let target_dir = resolve_install_dir(project_type, params)?;
-    let installed = install_version_files(&ver, &target_dir, params).await?;
-    Ok(InstallResult {
-        source: InstallSource::Hash,
-        project_type: Some(project_type),
-        installed,
-        skipped: Vec::new(),
     })
 }
 
@@ -482,14 +495,26 @@ async fn collect_dependencies(
         if !dep.is_required() {
             continue;
         }
-        let Some(pid) = &dep.project_id else {
-            continue;
+        // A dependency may name only a version
+        let pid = match (&dep.project_id, &dep.version_id) {
+            (Some(pid), _) => pid.clone(),
+            (None, Some(id)) => match version::get_version(id).await {
+                Ok(version) => version.project_id,
+                Err(_) => {
+                    skipped.push(SkippedDependency {
+                        project_id: id.clone(),
+                        reason: SkipReason::ProjectUnresolved,
+                    });
+                    continue;
+                }
+            },
+            (None, None) => continue,
         };
         if !visited.insert(pid.clone()) {
             met.insert(pid.clone());
             continue;
         }
-        let dep_project = match project::get_project(pid).await {
+        let dep_project = match project::get_project(&pid).await {
             Ok(p) => p,
             Err(_) => {
                 skipped.push(SkippedDependency {
@@ -507,12 +532,13 @@ async fn collect_dependencies(
             });
             continue;
         }
+        let wanted = params_for(dep_type, params);
         let filters = VersionFilters {
-            game_versions: params.minecraft_version.clone().map(|v| vec![v]),
-            loaders: accepted_loaders(params),
-            version_type: params.version_type,
+            game_versions: wanted.minecraft_version.clone().map(|v| vec![v]),
+            loaders: accepted_loaders(&wanted),
+            version_type: wanted.version_type,
         };
-        let versions = match version::get_project_versions(pid, &filters).await {
+        let versions = match version::get_project_versions(&pid, &filters).await {
             Ok(v) => v,
             Err(_) => {
                 skipped.push(SkippedDependency {
@@ -522,7 +548,7 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        let Some(selected) = select_version(&versions, params) else {
+        let Some(selected) = select_version(&versions, &wanted) else {
             skipped.push(SkippedDependency {
                 project_id: pid.clone(),
                 reason: SkipReason::NoCompatibleVersion,

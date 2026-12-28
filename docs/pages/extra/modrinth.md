@@ -163,6 +163,8 @@ pub async fn get_game_versions() -> Result<Vec<GameVersion>, ModrinthError>
 pub async fn get_project_types() -> Result<Vec<String>, ModrinthError>
 ```
 
+`email`, `auth_providers`, `email_verified`, `has_password` and `has_totp` of `User` are `None`: Modrinth tells them only to the user themselves.
+
 ## Hashes
 
 ```rust
@@ -214,7 +216,7 @@ With `game_path` and no `install_dir`:
 
 ### Version selection
 
-If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed.
+If `install_project` is used, the version is chosen by `minecraft_version` + `loader` + `version_type`. When no compatible version exists, the call fails with `ModrinthError::NoCompatibleVersion` — a random version is never installed. `loader` is ignored for resource packs, which do not depend on one.
 
 ### Filename conflicts
 
@@ -292,7 +294,7 @@ pub enum SkipReason {
 }
 ```
 
-- `ProjectUnresolved` — the dependency project or its versions could not be fetched.
+- `ProjectUnresolved` — the dependency project or its versions could not be fetched. If the dependency names only a version, `project_id` is the id of that version.
 - `NoCompatibleVersion` — no version matches `minecraft_version` / `loader` / `version_type`.
 - `UnsupportedContentType` — the content type cannot be installed automatically (e.g. modpack/world) or differs from the parent.
 
@@ -334,7 +336,7 @@ pub enum ModrinthError {
 }
 ```
 
-HTTP 4xx/5xx are converted from Modrinth's JSON error body into `Api { code, description }`; `404` also surfaces as `NotFound` for direct lookups; `429` maps to `RateLimited`.
+HTTP 4xx/5xx are converted from Modrinth's JSON error body into `Api { code, description }`; `404` also surfaces as `NotFound` for direct lookups, with what was asked for if the answer is empty; `429` maps to `RateLimited`.
 
 ## Limitations
 

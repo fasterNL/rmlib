@@ -17,6 +17,8 @@ pub struct Catalog {
     pub files: HashMap<String, Vec<u8>>,
     /// Projects that do not run on servers.
     pub client_only: HashSet<String>,
+    /// Those that are not mods.
+    pub types: HashMap<String, String>,
 }
 
 impl Catalog {
@@ -89,10 +91,14 @@ impl Catalog {
             by_hashes(true)?
         } else if let Some(id) = path.strip_prefix("/version/") {
             self.by_id(id)?.clone()
+        } else if let Some(sha1) = path.strip_prefix("/version_file/") {
+            let has = |v: &&Value| v["files"][0]["hashes"]["sha1"] == sha1;
+            self.versions.iter().find(has)?.clone()
         } else if let Some(project) = path.strip_prefix("/project/").filter(|p| !p.contains('/')) {
             let known = |v: &&Value| v["project_id"] == project;
             let loaders = &self.versions.iter().find(known)?["loaders"];
-            json!({"id": project, "slug": project, "project_type": "mod",
+            let kind = self.types.get(project).map_or("mod", String::as_str);
+            json!({"id": project, "slug": project, "project_type": kind,
                 "title": format!("Mod {project}"), "loaders": loaders,
                 "server_side": if self.client_only.contains(project) { "unsupported" } else { "optional" }})
         } else {
