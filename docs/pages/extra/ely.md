@@ -29,6 +29,8 @@ pub struct AuthResult {
     pub client_token: String,
     pub profile_id: String,
     pub profile_name: String,
+    pub refresh_token: Option<String>, // browser login only
+    pub expires_in: Option<u64>,       // seconds
 }
 ```
 
@@ -362,3 +364,9 @@ When both `LaunchOptions.ely` and `LaunchOptions.betafix` are true, `spawn_clien
 `login_with_browser` uses Ely.by's OAuth device-code flow with the public `ELY_CLIENT_ID` constant (`rml`), registered for this launcher. The caller receives the verification URL and user code through a callback, opens the URL for the user, and the library polls until authorization completes or expires. The returned `AuthResult.access_token` is the Minecraft session token. No Ely.by password passes through the launcher.
 
 Applications that manage configuration themselves can call `login_with_browser_with_client_id(client_id, callback)` to pass the registered client ID directly. Ely.by does not document the device-code flow publicly; its device and token endpoints still require a valid registered client ID.
+
+The browser login also returns a `refresh_token` and `expires_in`; save it with `Profile::from_ely` to have it [renewed](profiles.md#renewing-logins). `ElyDeviceCode::verification_uri_complete`, when given, has the code filled in.
+
+## Site sign-in
+
+`skins::connect_site_at(auth_dir, profile_name, open)` (features `ely` and `profiles`) saves the site account of a saved Ely.by profile and links the two. It takes the session from Firefox or Floorp; if there is none, `open` must show `SITE_LOGIN_URL` in the browser, and it waits up to a minute. Chrome and Chromium are read once, as that may ask for the keyring password. A session of another account is not saved.

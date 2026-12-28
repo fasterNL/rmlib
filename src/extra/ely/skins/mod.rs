@@ -6,6 +6,8 @@
 pub mod browser;
 mod catalog;
 mod client;
+#[cfg(feature = "profiles")]
+mod connect;
 mod dto;
 mod error;
 mod manage;
@@ -13,6 +15,8 @@ mod session;
 
 pub use catalog::save_png;
 pub use client::ElySkins;
+#[cfg(feature = "profiles")]
+pub use connect::{SITE_LOGIN_URL, connect_site_at};
 pub use dto::*;
 pub use error::ElySkinsError;
 pub use manage::{MAX_SKIN_SIZE, png_dimensions};
