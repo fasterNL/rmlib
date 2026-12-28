@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::dto::{ModDependency, ModInfo, ModLoader};
 use super::error::ModError;
 use super::icon::save_icon;
-use crate::extra::resman::archive::read_entry;
+use crate::extra::resman::archive::{jar_version, parse_json, read_entry};
 
 const BUILTIN_FABRIC_DEPS: [&str; 4] = ["minecraft", "fabricloader", "fabric-loader", "java"];
 const BUILTIN_QUILT_DEPS: [&str; 5] = [
@@ -65,7 +65,7 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
     let fabric_is_decoy = if has_fabric {
         let bytes = read_entry(&mut zip, "fabric.mod.json")
             .ok_or_else(|| ModError::NotFound("fabric.mod.json".to_string()))?;
-        let fmj: Value = serde_json::from_slice(&bytes)?;
+        let fmj = parse_json(&bytes)?;
         is_fabric_decoy(&fmj)
     } else {
         false
@@ -93,22 +93,22 @@ pub(crate) fn analyze_jar(path: &Path) -> Result<ModInfo, ModError> {
     if fabric_valid {
         let bytes = read_entry(&mut zip, "fabric.mod.json")
             .ok_or_else(|| ModError::NotFound("fabric.mod.json".to_string()))?;
-        let fmj: Value = serde_json::from_slice(&bytes)?;
-        fill_fabric(&mut info, &fmj, &mut zip, path)?;
+        let fmj = parse_json(&bytes)?;
+        fill_fabric(&mut info, &fmj, &mut zip, path);
         return Ok(info);
     }
 
     if has_quilt {
         let bytes = read_entry(&mut zip, "quilt.mod.json")
             .ok_or_else(|| ModError::NotFound("quilt.mod.json".to_string()))?;
-        let qmj: Value = serde_json::from_slice(&bytes)?;
+        let qmj = parse_json(&bytes)?;
         fill_quilt(&mut info, &qmj, &mut zip)?;
         return Ok(info);
     }
 
     if has("mcmod.info") {
         let bytes = read_entry(&mut zip, "mcmod.info").unwrap_or_default();
-        fill_old_forge(&mut info, &bytes, &mut zip)?;
+        fill_old_forge(&mut info, &bytes, &mut zip);
         return Ok(info);
     }
 
@@ -161,7 +161,7 @@ fn fill_fabric<R: Read + std::io::Seek>(
     fmj: &Value,
     zip: &mut zip::ZipArchive<R>,
     _path: &Path,
-) -> Result<(), ModError> {
+) {
     info.loader = Some(ModLoader::Fabric);
     info.id = fmj.get("id").and_then(|v| v.as_str()).map(str::to_string);
     info.name = fmj.get("name").and_then(|v| v.as_str()).map(str::to_string);
@@ -255,12 +255,11 @@ fn fill_fabric<R: Read + std::io::Seek>(
         }
     }
 
-    fill_icon(info, fmj.get("icon"), zip)?;
+    fill_icon(info, fmj.get("icon"), zip);
 
     if info.minecraft.is_none() {
         info.minecraft = infer_mc(info.version.as_ref(), &info.filename);
     }
-    Ok(())
 }
 
 /// The icon is a path, or paths by size.
@@ -268,7 +267,7 @@ fn fill_icon<R: Read + std::io::Seek>(
     info: &mut ModInfo,
     icon: Option<&Value>,
     zip: &mut zip::ZipArchive<R>,
-) -> Result<(), ModError> {
+) {
     let icon_path = match icon {
         Some(Value::String(s)) => Some(s.as_str()),
         Some(Value::Object(map)) => map.values().next().and_then(|v| v.as_str()),
@@ -278,9 +277,8 @@ fn fill_icon<R: Read + std::io::Seek>(
         && let Some(bytes) = read_entry(zip, p)
     {
         let key = info.id.clone().unwrap_or_else(|| info.filename.clone());
-        info.icon = Some(save_icon(&key, &bytes)?);
+        info.icon = save_icon(&key, &bytes).ok();
     }
-    Ok(())
 }
 
 /// Version ranges: one, a list, or `{"any": […]}` and `{"all": […]}` of them.
@@ -360,7 +358,7 @@ fn fill_quilt<R: Read + std::io::Seek>(
         });
     }
 
-    fill_icon(info, metadata.get("icon"), zip)?;
+    fill_icon(info, metadata.get("icon"), zip);
 
     if info.minecraft.is_none() {
         info.minecraft = infer_mc(info.version.as_ref(), &info.filename);
@@ -383,13 +381,9 @@ fn fill_old_forge<R: Read + std::io::Seek>(
     info: &mut ModInfo,
     bytes: &[u8],
     zip: &mut zip::ZipArchive<R>,
-) -> Result<(), ModError> {
+) {
     info.loader = Some(ModLoader::Forge);
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.trim_start_matches('\u{feff}');
-    // Line breaks inside of texts are accepted
-    let json: Value =
-        serde_json::from_str(&text.replace(|c: char| c < ' ', " ")).unwrap_or_default();
+    let json = parse_json(bytes).unwrap_or_default();
     let list = if json.is_array() {
         &json
     } else {
@@ -417,9 +411,8 @@ fn fill_old_forge<R: Read + std::io::Seek>(
         && let Some(bytes) = read_entry(zip, logo.trim_start_matches('/'))
     {
         let key = info.id.clone().unwrap_or_else(|| info.filename.clone());
-        info.icon = Some(save_icon(&key, &bytes)?);
+        info.icon = save_icon(&key, &bytes).ok();
     }
-    Ok(())
 }
 
 fn fill_neoforge<R: Read + std::io::Seek>(
@@ -443,7 +436,10 @@ fn fill_neoforge<R: Read + std::io::Seek>(
         .and_then(|m| m.as_table())
         .ok_or_else(|| ModError::InvalidArgument("invalid [[mods]] entry".to_string()))?;
 
-    let get = |k: &str| first.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    let get = |k: &str| {
+        let text = first.get(k)?.as_str()?;
+        (!text.contains("${")).then(|| text.to_string())
+    };
     info.id = get("modId");
     info.name = get("displayName");
     info.version = get("version");
@@ -510,11 +506,15 @@ fn fill_neoforge<R: Read + std::io::Seek>(
         && let Some(bytes) = read_entry(zip, p)
     {
         let key = info.id.clone().unwrap_or_else(|| info.filename.clone());
-        info.icon = Some(save_icon(&key, &bytes)?);
+        info.icon = save_icon(&key, &bytes).ok();
     }
 
     if info.minecraft.is_none() {
         info.minecraft = infer_mc(info.version.as_ref(), &info.filename);
+    }
+    // Last: the version of the JAR does not tell that of Minecraft
+    if first.get("version").and_then(|v| v.as_str()) == Some("${file.jarVersion}") {
+        info.version = jar_version(zip);
     }
     Ok(())
 }

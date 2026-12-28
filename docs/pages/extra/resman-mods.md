@@ -56,7 +56,7 @@ pub fn scan_dir(mods_dir: &Path) -> Result<Vec<ModInfo>, ModError>
 
 `scan` reads `<game_path>/mods/`; `scan_dir` reads an explicit directory.
 
-Both list `.jar` and `.jar.disabled` files, include disabled mods (`enabled: false`), sort by file name, and fall back to a minimal `ModInfo` (path/filename/enabled/size only) when a JAR cannot be parsed. An entry larger than 8 MiB inside a JAR is not read: an oversized `fabric.mod.json` or `mods.toml` gives that minimal `ModInfo` (`NotFound` from the `info_*` functions), an oversized icon leaves `icon` as `None`.
+Both list `.jar` and `.jar.disabled` files, include disabled mods (`enabled: false`), sort by file name, and fall back to a minimal `ModInfo` (path/filename/enabled/size only) when a JAR cannot be parsed. An entry larger than 8 MiB inside a JAR is not read: an oversized `fabric.mod.json` or `mods.toml` gives that minimal `ModInfo` (`NotFound` from the `info_*` functions), an icon that is oversized or cannot be saved leaves `icon` as `None`.
 
 ```rust
 let mods = mods::scan(std::path::Path::new("./game"))?;
@@ -194,7 +194,7 @@ pub fn render_value(value: &Value, format: Format) -> String
 
 `None` fields means "all fields". `Plain` renders `key: value` lines, `Table` renders an aligned table, `Json` renders pretty JSON.
 
-In `Table` / `Plain` output, `dependencies` is flattened to `id (kind), id (kind)` (for example `fabric-api (required), sodium (required)`), and embedded newlines in string fields are replaced with spaces; `Json` keeps the raw values.
+In `Table` / `Plain` output, `dependencies` is flattened to `id (kind), id (kind)` (for example `fabric-api (required), sodium (required)`), embedded newlines in string fields are replaced with spaces, and escape sequences are removed; `Json` keeps the raw values.
 
 ```rust
 let out = mods::scan_as(
@@ -217,9 +217,10 @@ Icons are written to the OS cache directory under `rml/icons/mods/<key>.png`. `k
 ## Parsing rules
 
 - **NeoForge first:** `META-INF/neoforge.mods.toml`, then `META-INF/mods.toml`. A mod may ship a decoy `fabric.mod.json` (JourneyMap-style, `id` ending in `-wrongloader`, `version` `"not a fabric mod"`, or a `preLaunch` entrypoint class ending in `Error`); the NeoForge manifest wins. A mod with only `mods.toml` is `ModLoader::Forge`, unless it depends on `neoforge`: NeoForge read that file too until 1.20.5.
-- **Fabric second:** `fabric.mod.json`. Decoys are rejected.
+- **Fabric second:** `fabric.mod.json`. Decoys are rejected. Line breaks inside of texts are accepted, as Fabric does.
 - **Quilt last:** `quilt.mod.json`, for a JAR without a valid `fabric.mod.json`. A JAR with both is reported as `Fabric`.
 - **Old Forge after these:** `mcmod.info` of Forge up to 1.12.2 gives the id, name, version, description, authors and Minecraft version. It does not say what the mod needs, and values the mod author left out, such as `${version}`, stay empty.
+- The version `${file.jarVersion}` of a NeoForge or Forge mod is the `Implementation-Version` in `META-INF/MANIFEST.MF`. Values with other placeholders stay empty.
 - A JAR with **both** a valid `fabric.mod.json` **and** a NeoForge manifest is reported as `ModLoader::Universal` (metadata comes from the NeoForge manifest), and so is one with `quilt.mod.json` instead. A decoy `fabric.mod.json` does not trigger this — such JARs stay `NeoForge`.
 - Dependencies come from `depends` / `recommends` (Fabric), `quilt_loader.depends` (Quilt) or `[[dependencies.<modid>]]` (NeoForge and Forge). Built-in ids (`minecraft`, `fabricloader`, `quilt_loader`, `neoforge`, `forge`, …) are skipped. `minecraft` becomes `ModInfo::minecraft`.
 - If the manifest declares no Minecraft version, it is inferred from `+mcX.Y` in the version string or from a leading `X.Y` in the file name.
