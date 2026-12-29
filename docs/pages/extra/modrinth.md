@@ -277,7 +277,7 @@ The world directory must already exist; the module does not create a fake save. 
 
 ### Dependencies
 
-`install_required_dependencies` walks the version dependencies, installs required ones that have a compatible version, and avoids cycles via a visited-project set. If the mod names a version of the dependency, that one is taken if it is compatible, else the newest compatible one.
+`install_required_dependencies` walks the version dependencies, installs required ones that have a compatible version, and avoids cycles via a visited-project set.
 
 Required dependencies that could **not** be installed are reported in `InstallResult.skipped` instead of being dropped silently:
 

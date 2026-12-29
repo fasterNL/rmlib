@@ -1002,19 +1002,18 @@ fn a_mod_is_installed_with_all_that_it_needs_or_not() {
 
     let file = ("/files/b-1.jar".to_string(), b"b-1.jar".to_vec());
     f.catalog.lock().unwrap().files.extend([file]);
-    for part in ["/project/B", "/project/B/version"] {
+    for part in ["/projects", "/project/B/version"] {
         f.catalog.lock().unwrap().down = Some(part);
         assert!(install().is_err(), "{part}");
         assert_eq!(fs::read_dir(game.join("mods")).unwrap().count(), 0);
     }
     f.catalog.lock().unwrap().down = None;
-    assert_eq!(install().unwrap(), ["e.jar", "lib-2.jar", "b-1.jar"]);
-    fs::remove_dir_all(&game).unwrap();
-    // The version that it names is for another Minecraft
-    let mut catalog = f.catalog.lock().unwrap();
-    catalog.set("l2", "game_versions", json!(["1.20"]));
-    drop(catalog);
+    f.catalog.lock().unwrap().asked.clear();
+    // Not the version that it names: another mod may need the newest one
     assert_eq!(install().unwrap(), ["e.jar", "lib.jar", "b-1.jar"]);
+    let asked = &f.catalog.lock().unwrap().asked;
+    let of_projects = asked.iter().filter(|path| path.starts_with("/projects"));
+    assert_eq!(of_projects.count(), 1, "{asked:?}");
 }
 
 #[test]
@@ -1029,6 +1028,8 @@ fn a_silent_modrinth_is_not_an_unknown_file() {
     };
     let known = || vec![Some("A".to_string()), Some("B".into()), None];
     assert_eq!(scan("modrinth").unwrap(), known());
+    // One request for all versions, one for all projects
+    assert_eq!(f.catalog.lock().unwrap().asked.len(), 2);
     f.catalog.lock().unwrap().down = Some("");
     assert!(matches!(scan("modrinth"), Err(ModError::Modrinth(_))));
     assert_eq!(scan("modrinth,local").unwrap(), [None, None, None]);

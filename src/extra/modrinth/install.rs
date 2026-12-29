@@ -451,6 +451,7 @@ async fn collect_dependencies(
     skipped: &mut Vec<SkippedDependency>,
 ) -> Result<HashSet<String>, ModrinthError> {
     let mut met = HashSet::new();
+    let mut wanted = Vec::new();
     for dep in &ver.dependencies {
         if !dep.is_required() {
             continue;
@@ -471,10 +472,14 @@ async fn collect_dependencies(
             (None, None) => continue,
         };
         if !visited.insert(pid.clone()) {
-            met.insert(pid.clone());
+            met.insert(pid);
             continue;
         }
-        let dep_project = match known(project::get_project(&pid).await)? {
+        wanted.push(pid);
+    }
+    let mut projects = project::projects_by_id(wanted.iter().cloned()).await?;
+    for pid in wanted {
+        let dep_project = match projects.remove(&pid) {
             Some(p) => p,
             None => {
                 skipped.push(SkippedDependency {
@@ -492,11 +497,11 @@ async fn collect_dependencies(
             });
             continue;
         }
-        let wanted = params_for(dep_type, params);
+        let accepted = params_for(dep_type, params);
         let filters = VersionFilters {
-            game_versions: wanted.minecraft_version.clone().map(|v| vec![v]),
-            loaders: accepted_loaders(&wanted),
-            version_type: wanted.version_type,
+            game_versions: accepted.minecraft_version.clone().map(|v| vec![v]),
+            loaders: accepted_loaders(&accepted),
+            version_type: accepted.version_type,
         };
         let versions = match known(version::get_project_versions(&pid, &filters).await)? {
             Some(v) => v,
@@ -508,11 +513,7 @@ async fn collect_dependencies(
                 continue;
             }
         };
-        let named = versions
-            .iter()
-            .find(|v| dep.version_id.as_ref() == Some(&v.id));
-        let named = named.and_then(|v| select_version(std::slice::from_ref(v), &wanted));
-        let Some(selected) = named.or_else(|| select_version(&versions, &wanted)) else {
+        let Some(selected) = select_version(&versions, &accepted) else {
             skipped.push(SkippedDependency {
                 project_id: pid.clone(),
                 reason: SkipReason::NoCompatibleVersion,

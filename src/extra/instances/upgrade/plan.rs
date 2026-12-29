@@ -13,7 +13,7 @@ use super::error::UpgradeError;
 use crate::extra::instances::{Instance, InstanceError, Instances};
 use crate::extra::modrinth::dto::VersionDependency;
 use crate::extra::modrinth::loaders::{FABRIC_API, QUILT};
-use crate::extra::modrinth::project::get_project;
+use crate::extra::modrinth::project::{get_project, projects_by_id};
 use crate::extra::modrinth::version::{get_project_versions, get_version, versions_from_hashes};
 use crate::extra::modrinth::{
     ModrinthError, Version, VersionFilters, VersionType, compatible_loaders, hash,
@@ -102,13 +102,13 @@ pub(crate) fn channel_of(version: &Version) -> VersionType {
     }
 }
 
-/// The title of a project that has nothing for a server.
-async fn client_only(project_id: &str) -> Result<Option<String>, ModrinthError> {
-    match get_project(project_id).await {
-        Ok(project) => Ok((project.server_side == "unsupported").then_some(project.title)),
-        Err(ModrinthError::NotFound(_)) => Ok(None),
-        Err(e) => Err(e),
-    }
+/// Those of the projects that have nothing for a server, with their titles.
+async fn client_only(
+    project_ids: impl IntoIterator<Item = String>,
+) -> Result<HashMap<String, String>, ModrinthError> {
+    let mut projects = projects_by_id(project_ids).await?;
+    projects.retain(|_, project| project.server_side == "unsupported");
+    Ok(projects.into_iter().map(|(id, p)| (id, p.title)).collect())
 }
 
 impl Target {
@@ -483,6 +483,8 @@ async fn add_dependencies(
     // What another mod may replace, which a later dependency may bring
     let mut last = VecDeque::new();
     let mut failed = HashSet::new();
+    // What Modrinth told about running on servers
+    let (mut asked, mut of_client) = (HashSet::new(), HashMap::new());
     loop {
         let (item, postponed) = match queue.pop_front() {
             Some(item) => (item, false),
@@ -528,9 +530,19 @@ async fn add_dependencies(
             }
             continue;
         }
+        if target.server_only && !asked.contains(&project) {
+            let waiting = queue.iter().chain(&last);
+            let waiting = waiting.filter_map(|(_, d)| d.project_id.clone());
+            let new: HashSet<String> = std::iter::once(project.clone())
+                .chain(waiting)
+                .filter(|id| !asked.contains(id))
+                .collect();
+            asked.extend(new.iter().cloned());
+            of_client.extend(client_only(new).await?);
+        }
         if target.server_only
             && !failed.contains(&project)
-            && let Some(title) = client_only(&project).await?
+            && let Some(title) = of_client.remove(&project)
         {
             failed.insert(project.clone());
             problems.push(Problem::ClientOnlyDependency {
@@ -1058,10 +1070,12 @@ pub(crate) async fn install_plan(
     let several = wanted.len() > 1;
     let mut upgrades = Vec::new();
     let mut new = Vec::new();
+    let mut of_client = match target.server_only {
+        true => client_only(wanted.iter().map(|(id, _)| id.clone())).await?,
+        false => HashMap::new(),
+    };
     for (project_id, chosen) in wanted {
-        if target.server_only
-            && let Some(title) = client_only(&project_id).await?
-        {
+        if let Some(title) = of_client.remove(&project_id) {
             return Err(UpgradeError::ClientOnly { project_id, title });
         }
         let known = |jar: &Jar| current.get(&jar.sha1);

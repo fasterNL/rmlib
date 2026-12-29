@@ -9,34 +9,57 @@ pub async fn info_priority(
     priority: &Priority,
     fallback: &FallbackPolicy,
 ) -> Result<Option<ModInfo>, ModError> {
+    let mut found = infos_priority(&[path], priority, fallback).await?;
+    Ok(found.pop().flatten())
+}
+
+/// [`info_priority`] of many files, in their order: Modrinth is asked about all at once.
+pub(super) async fn infos_priority(
+    paths: &[&Path],
+    priority: &Priority,
+    fallback: &FallbackPolicy,
+) -> Result<Vec<Option<ModInfo>>, ModError> {
     let local_allowed = priority.includes(Source::Local);
+    let mut found = vec![None; paths.len()];
 
     for src in priority.sources() {
+        let left: Vec<usize> = (0..paths.len()).filter(|&i| found[i].is_none()).collect();
         match src {
             Source::Local => {
-                if let Ok(info) = super::info::info_from_file(path) {
-                    return Ok(Some(info));
+                for i in left {
+                    found[i] = super::info::info_from_file(paths[i]).ok();
                 }
             }
-            Source::Modrinth => match try_modrinth(path).await {
-                Ok(Some(mut info)) => {
-                    if local_allowed && let Ok(local) = super::info::info_from_file(path) {
-                        prefer_local_for_identity(&mut info, &local);
-                        fill_missing(&mut info, &local);
+            Source::Modrinth => {
+                let asked: Vec<&Path> = left.iter().map(|&i| paths[i]).collect();
+                let answers = match ask_modrinth(&asked).await {
+                    Err(error) if !local_allowed => return Err(ModError::Modrinth(error)),
+                    answers => answers.unwrap_or_default(),
+                };
+                for (i, mut info) in left.into_iter().zip(answers) {
+                    if let Some(info) = &mut info
+                        && local_allowed
+                        && let Ok(local) = super::info::info_from_file(paths[i])
+                    {
+                        prefer_local_for_identity(info, &local);
+                        fill_missing(info, &local);
                     }
-                    return Ok(Some(info));
+                    found[i] = info;
                 }
-                Err(error) if !local_allowed => return Err(ModError::Modrinth(error)),
-                _ => {}
-            },
+            }
         }
     }
 
-    match fallback {
-        FallbackPolicy::Skip => Ok(None),
-        FallbackPolicy::Placeholder => Ok(Some(placeholder(path)?)),
-        FallbackPolicy::Fields(fields) => Ok(Some(fallback_fields(path, fields)?)),
+    for (info, path) in found.iter_mut().zip(paths) {
+        if info.is_none() {
+            *info = match fallback {
+                FallbackPolicy::Skip => None,
+                FallbackPolicy::Placeholder => Some(placeholder(path)?),
+                FallbackPolicy::Fields(fields) => Some(fallback_fields(path, fields)?),
+            };
+        }
     }
+    Ok(found)
 }
 
 fn prefer_local_for_identity(target: &mut ModInfo, local: &ModInfo) {
@@ -119,21 +142,20 @@ fn fallback_fields(path: &Path, fields: &[Field]) -> Result<ModInfo, ModError> {
 }
 
 #[cfg(feature = "modrinth")]
-async fn try_modrinth(path: &Path) -> Result<Option<ModInfo>, String> {
-    use crate::extra::modrinth::{self as mr, error::known};
+async fn ask_modrinth(paths: &[&Path]) -> Result<Vec<Option<ModInfo>>, String> {
+    let answers = crate::extra::modrinth::identify(paths).await;
+    let answers = answers.map_err(|e| e.to_string())?.into_iter().zip(paths);
+    let info = answers
+        .map(|(known, path)| known.map(|(version, project)| of_modrinth(path, version, project)));
+    Ok(info.collect())
+}
 
-    let Ok(hash) = mr::hash::sha1_file(path) else {
-        return Ok(None);
-    };
-    let version = known(mr::version::get_version_by_hash(&hash).await);
-    let Some(version) = version.map_err(|e| e.to_string())? else {
-        return Ok(None);
-    };
-    let project = known(mr::project::get_project(&version.project_id).await);
-    let Some(project) = project.map_err(|e| e.to_string())? else {
-        return Ok(None);
-    };
-
+#[cfg(feature = "modrinth")]
+fn of_modrinth(
+    path: &Path,
+    version: crate::extra::modrinth::Version,
+    project: crate::extra::modrinth::Project,
+) -> ModInfo {
     let filename = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -154,7 +176,7 @@ async fn try_modrinth(path: &Path) -> Result<Option<ModInfo>, String> {
         _ => None,
     });
 
-    Ok(Some(ModInfo {
+    ModInfo {
         path: path.to_path_buf(),
         filename: stem,
         enabled,
@@ -169,10 +191,10 @@ async fn try_modrinth(path: &Path) -> Result<Option<ModInfo>, String> {
         loader,
         icon: None,
         dependencies: Vec::new(),
-    }))
+    }
 }
 
 #[cfg(not(feature = "modrinth"))]
-async fn try_modrinth(_path: &Path) -> Result<Option<ModInfo>, String> {
-    Ok(None)
+async fn ask_modrinth(_paths: &[&Path]) -> Result<Vec<Option<ModInfo>>, String> {
+    Ok(Vec::new())
 }
