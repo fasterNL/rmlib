@@ -452,15 +452,19 @@ async fn collect_dependencies(
 ) -> Result<HashSet<String>, ModrinthError> {
     let mut met = HashSet::new();
     let mut wanted = Vec::new();
+    // A dependency may name only a version
+    let required = ver.dependencies.iter().filter(|dep| dep.is_required());
+    let unnamed = required.filter(|dep| dep.project_id.is_none());
+    let unnamed: Vec<String> = unnamed.filter_map(|dep| dep.version_id.clone()).collect();
+    let unnamed = version::get_versions(&unnamed).await?;
     for dep in &ver.dependencies {
         if !dep.is_required() {
             continue;
         }
-        // A dependency may name only a version
         let pid = match (&dep.project_id, &dep.version_id) {
             (Some(pid), _) => pid.clone(),
-            (None, Some(id)) => match known(version::get_version(id).await)? {
-                Some(version) => version.project_id,
+            (None, Some(id)) => match unnamed.iter().find(|v| v.id == *id) {
+                Some(version) => version.project_id.clone(),
                 None => {
                     skipped.push(SkippedDependency {
                         project_id: id.clone(),

@@ -1017,6 +1017,42 @@ fn a_mod_is_installed_with_all_that_it_needs_or_not() {
 }
 
 #[test]
+fn dependencies_are_asked_about_together() {
+    let f = fixture("up_together");
+    let mut catalog = f.catalog.lock().unwrap();
+    let needs = json!([
+        {"project_id": "G", "dependency_type": "required"},
+        {"project_id": "H", "dependency_type": "required"},
+        {"project_id": "I", "version_id": "i1", "dependency_type": "required"},
+        {"version_id": "k1", "dependency_type": "required"},
+        {"project_id": "L", "version_id": "l1", "dependency_type": "required"},
+    ]);
+    catalog.version("e1", "E", 1, "e.jar", needs);
+    catalog.version("i1", "I", 1, "i.jar", json!([]));
+    catalog.version("k1", "K", 1, "k.jar", json!([]));
+    catalog.asked.clear();
+    drop(catalog);
+    let ids = ["E".to_string()];
+    let plan = f
+        .instances
+        .plan_mods_install("fun", &ids, VersionType::Release);
+    let plan = block_on(plan).unwrap();
+    let mut added: Vec<&str> = plan.added.iter().map(|m| m.file.as_str()).collect();
+    added.sort();
+    assert_eq!(added, ["e.jar", "i.jar", "k.jar", "lib.jar"]);
+    // `G` and `H` are not on Modrinth
+    assert_eq!(plan.problems.len(), 2, "{:?}", plan.problems);
+    let asked = &f.catalog.lock().unwrap().asked;
+    let times = |part: &str| asked.iter().filter(|path| path.starts_with(part)).count();
+    assert_eq!(
+        (times("/versions?"), times("/projects?")),
+        (1, 1),
+        "{asked:?}"
+    );
+    assert_eq!(times("/version/"), 0, "{asked:?}");
+}
+
+#[test]
 fn a_silent_modrinth_is_not_an_unknown_file() {
     use rmlib::extra::resman::mods::{FallbackPolicy, ModError, Priority, scan_priority_dir};
 

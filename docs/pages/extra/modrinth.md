@@ -106,6 +106,7 @@ pub async fn get_project_members(project_id: &str) -> Result<Vec<ProjectMember>,
 
 ```rust
 pub async fn get_version(version_id: &str) -> Result<Version, ModrinthError>
+pub async fn get_versions(ids: &[String]) -> Result<Vec<Version>, ModrinthError>
 pub async fn get_version_by_hash(hash: &str) -> Result<Version, ModrinthError>
 pub async fn get_project_versions(project_id: &str, filters: &VersionFilters) -> Result<Vec<Version>, ModrinthError>
 

@@ -98,6 +98,8 @@ impl Catalog {
             }
             Some(Value::Object(found))
         };
+        // `ids=["A","B"]` in percent-encoding
+        let ids = || query.split("%22").skip(1).step_by(2);
         let value = if path == "/version_files" {
             by_hashes(false)?
         } else if path == "/version_files/update" {
@@ -108,9 +110,9 @@ impl Catalog {
             let has = |v: &&Value| v["files"][0]["hashes"]["sha1"] == sha1;
             self.versions.iter().find(has)?.clone()
         } else if path == "/projects" {
-            // `["A","B"]` in percent-encoding
-            let ids = query.strip_prefix("ids=")?.split("%22").skip(1).step_by(2);
-            Value::Array(ids.filter_map(|id| self.project(id)).collect())
+            Value::Array(ids().filter_map(|id| self.project(id)).collect())
+        } else if path == "/versions" {
+            Value::Array(ids().filter_map(|id| self.by_id(id).cloned()).collect())
         } else if let Some(project) = path.strip_prefix("/project/").filter(|p| !p.contains('/')) {
             self.project(project)?
         } else {

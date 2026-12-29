@@ -154,7 +154,7 @@ With **`modrinth,local`**:
 
 With **`modrinth` alone**, nothing is filled from the local file, and if Modrinth has no match the local file is not consulted. If Modrinth does not answer, `ModError::Modrinth` is returned; with `local` beside it, the local information is.
 
-Modrinth resolution works on the **file**, not the project: the JAR's SHA-1 is looked up with `/version_file/{hash}` to get `version_number`, `loaders` and `game_versions`, then the project is fetched for `id`, `name`, `description` and `license`.
+Modrinth resolution works on the **file**, not the project: the JAR's SHA-1 is looked up with `/version_files` to get `version_number`, `loaders` and `game_versions`, then the project is fetched with `/projects` for `id`, `name`, `description` and `license`. A scan asks about all files at once.
 
 When no source resolves a file, `FallbackPolicy` applies:
 

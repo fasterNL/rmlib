@@ -5,7 +5,7 @@ use super::dto::{Dependency, Project, ProjectMember, VersionFilters};
 use super::error::ModrinthError;
 
 // The IDs are in the address, which cannot be of any length
-const PROJECTS_BATCH: usize = 100;
+pub(super) const IDS_BATCH: usize = 100;
 
 pub async fn get_project(id_or_slug: &str) -> Result<Project, ModrinthError> {
     if id_or_slug.is_empty() {
@@ -32,7 +32,7 @@ pub(crate) async fn projects_by_id(
     ids.sort();
     ids.dedup();
     let mut found = HashMap::new();
-    for batch in ids.chunks(PROJECTS_BATCH) {
+    for batch in ids.chunks(IDS_BATCH) {
         let projects = get_projects(batch).await?;
         found.extend(projects.into_iter().map(|p| (p.id.clone(), p)));
     }
