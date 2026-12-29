@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::clean::size_of;
 use super::error::InstanceError;
 use super::name::validate_name;
+use super::shortcut::folders;
 use crate::core::disk::check_copy;
 use crate::extra::profiles::{DEFAULT_INSTANCE_FILE, InstanceConfig};
 
@@ -513,7 +514,7 @@ impl Instances {
             std::fs::remove_file(&dir)
                 .or_else(|_| std::fs::remove_dir(&dir))
                 .map_err(InstanceError::io(&dir))?;
-            super::shortcut::forget(name, &dir);
+            super::shortcut::forget(&folders(), name, &dir);
             return Ok(());
         }
         // Renamed first, so that a failure part way leaves no half instance behind
@@ -523,7 +524,7 @@ impl Instances {
             .map_err(InstanceError::io(&self.root))?;
         let doomed = trash.path().join("instance");
         crate::core::rename::rename_dir(&dir, &doomed).map_err(InstanceError::io(&dir))?;
-        super::shortcut::forget(name, &dir);
+        super::shortcut::forget(&folders(), name, &dir);
         std::fs::remove_dir_all(&doomed).map_err(InstanceError::io(&doomed))
     }
 }
