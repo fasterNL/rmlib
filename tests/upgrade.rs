@@ -911,7 +911,11 @@ fn installing_for_quilt_falls_back_to_fabric() {
 #[test]
 fn installing_into_a_folder_takes_all_that_is_needed() {
     use rmlib::extra::modrinth::dto::InstallParams;
-    use rmlib::extra::modrinth::install::{install_from_hash, install_project, install_version};
+    use rmlib::extra::modrinth::install::{
+        install_from_hash, install_known, install_project, install_version,
+    };
+    use rmlib::extra::modrinth::project::get_project;
+    use rmlib::extra::modrinth::version::get_version;
 
     let f = fixture("up_folder");
     {
@@ -935,10 +939,15 @@ fn installing_into_a_folder_takes_all_that_is_needed() {
         ..Default::default()
     };
     let sha1 = hash::sha1_bytes(b"e.jar");
-    for way in 0..3 {
+    for way in 0..4 {
         let done = match way {
             0 => block_on(install_project("E", &params)),
             1 => block_on(install_version("e1", &params)),
+            2 => {
+                let project = block_on(get_project("E")).unwrap();
+                let version = block_on(get_version("e1")).unwrap();
+                block_on(install_known(&project, &version, &params))
+            }
             _ => block_on(install_from_hash(&sha1, &params)),
         }
         .unwrap();

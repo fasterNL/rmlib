@@ -302,8 +302,8 @@ fn what_a_mod_needs_is_asked_about_at_once() {
     assert_eq!(f.mods(), ["lib.jar", "more.jar", "one-2.jar"]);
     let requests = f.site.requests();
     let files = requests.iter().filter(|r| *r == "POST /v1/mods/files");
-    // The mod, the mods that it needs and the pack, which has no loader
-    assert_eq!(files.count(), 3);
+    // The mod, then all that it needs
+    assert_eq!(files.count(), 2);
 }
 
 #[test]

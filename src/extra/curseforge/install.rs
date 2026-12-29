@@ -1,6 +1,6 @@
 //! Installing content into a directory, without an instance.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::blocked::BlockedFile;
@@ -58,6 +58,22 @@ pub(crate) fn copy_checked(
     Ok(temp)
 }
 
+fn target_dir(project: &Project, params: &InstallParams) -> Result<PathBuf, CurseForgeError> {
+    let class = project.class();
+    if let Some(dir) = directory(class, params) {
+        return Ok(dir);
+    }
+    if params.game_path.is_none() {
+        return Err(CurseForgeError::InvalidArgument(
+            "either install_dir or game_path is required".into(),
+        ));
+    }
+    let kind = class.map_or("this content", ProjectClass::as_str);
+    Err(CurseForgeError::UnsupportedContentType(format!(
+        "{kind} requires an explicit install_dir"
+    )))
+}
+
 impl CurseForge {
     /// Installs the newest file of a project that fits, or the one numbered `file`. What
     /// only a browser may download is named in `blocked`, unless it is in `downloads`.
@@ -67,19 +83,9 @@ impl CurseForge {
         file: Option<u32>,
         params: &InstallParams,
     ) -> Result<InstallResult, CurseForgeError> {
-        let class = project.class();
-        let Some(dir) = directory(class, params) else {
-            if params.game_path.is_none() {
-                return Err(CurseForgeError::InvalidArgument(
-                    "either install_dir or game_path is required".into(),
-                ));
-            }
-            let kind = class.map_or("this content", ProjectClass::as_str);
-            return Err(CurseForgeError::UnsupportedContentType(format!(
-                "{kind} requires an explicit install_dir"
-            )));
-        };
-        let filters = params.filters(class);
+        // Before anything is asked
+        target_dir(project, params)?;
+        let filters = params.filters(project.class());
         let file = match file {
             Some(id) => Some(self.file(project.id, id).await?),
             None => {
@@ -92,6 +98,17 @@ impl CurseForge {
         let file = file.ok_or_else(|| {
             CurseForgeError::NoCompatibleFile(format!("{} for {}", project.slug, filters.wanted()))
         })?;
+        self.install_file(project, file, params).await
+    }
+
+    /// [`CurseForge::install`] with a file that is known already: it is not asked about.
+    pub async fn install_file(
+        &self,
+        project: &Project,
+        file: ProjectFile,
+        params: &InstallParams,
+    ) -> Result<InstallResult, CurseForgeError> {
+        let dir = target_dir(project, params)?;
         let mut result = InstallResult::default();
         let mut files = Vec::new();
         self.fetch_file(project, &file, &dir, params, &mut files, &mut result)
@@ -135,11 +152,15 @@ impl CurseForge {
                 break;
             }
             let projects = self.projects(&wanted).await?;
-            let is_mod = |project: &Project| project.class() == Some(ProjectClass::Mod);
-            let (mods, others): (Vec<_>, Vec<_>) = projects.iter().cloned().partition(is_mod);
-            let filters = params.filters(Some(ProjectClass::Mod));
-            let mut newest = self.newest_files(&mods, &filters).await?;
-            newest.extend(self.newest_files(&others, &params.filters(None)).await?);
+            let of_mods = params.filters(Some(ProjectClass::Mod));
+            let of_others = params.filters(None);
+            let each = projects.iter().map(|project| match project.class() {
+                Some(ProjectClass::Mod) => (project, &of_mods),
+                _ => (project, &of_others),
+            });
+            let newest = self.newest_of_each(&each.collect::<Vec<_>>()).await?;
+            let newest = newest.into_iter().flatten().map(|file| (file.mod_id, file));
+            let mut newest: HashMap<u32, ProjectFile> = newest.collect();
             for id in wanted {
                 let found = projects.iter().find(|project| project.id == id);
                 let mut skip = |reason| {

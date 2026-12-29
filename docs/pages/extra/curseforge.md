@@ -99,7 +99,7 @@ params.install_required_dependencies = true;
 let result = client.install(&project, None, &params).await?;
 ```
 
-The second argument is the number of a file; `None` takes the newest that fits.
+The second argument is the number of a file; `None` takes the newest that fits. `install_file(&project, file, &params)` takes a `ProjectFile` that you have already, and does not ask for it again.
 
 | `InstallParams` field | Meaning |
 |---|---|

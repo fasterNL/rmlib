@@ -129,20 +129,39 @@ pub async fn install_from_hash(
     install_found(ver, InstallSource::Hash, params).await
 }
 
+/// [`install_version`] with a version and its project that are known already: they are
+/// not asked about.
+pub async fn install_known(
+    project: &Project,
+    version: &Version,
+    params: &InstallParams,
+) -> Result<InstallResult, ModrinthError> {
+    install_as(InstallSource::Version, project, version, params).await
+}
+
 async fn install_found(
     ver: Version,
     source: InstallSource,
     params: &InstallParams,
 ) -> Result<InstallResult, ModrinthError> {
     let proj = project::get_project(&ver.project_id).await?;
-    let project_type = content_type(&proj, &ver);
+    install_as(source, &proj, &ver, params).await
+}
+
+async fn install_as(
+    source: InstallSource,
+    proj: &Project,
+    ver: &Version,
+    params: &InstallParams,
+) -> Result<InstallResult, ModrinthError> {
+    let project_type = content_type(proj, ver);
     let target_dir = resolve_install_dir(project_type, params)?;
-    let mut files = vec![fetch_version(&ver, &target_dir).await?];
+    let mut files = vec![fetch_version(ver, &target_dir).await?];
     let mut skipped = Vec::new();
     if params.install_required_dependencies {
         let mut visited = HashSet::from([proj.id.clone()]);
         install_dependencies(
-            &ver,
+            ver,
             project_type,
             params,
             &mut visited,
