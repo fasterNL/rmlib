@@ -42,7 +42,8 @@ jobs:
         run: |
           make clippy
           make clippy-ffi
-          make clippy-core CORE=core,ffi
+          # Cargo calls dependencies of the other features unused here
+          CARGO_BUILD_WARNINGS=warn make clippy-core CORE=core,ffi
 
       - name: Tests (default + ffi)
         working-directory: rmlib
